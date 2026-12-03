@@ -429,7 +429,7 @@ function serveStatic(req, res, url) {
     res.writeHead(200, {
       ...SECURITY_HEADERS,
       'Content-Type': MIME[ext] || 'application/octet-stream',
-      'Cache-Control': isHtml ? 'no-store' : 'public, max-age=3600',
+      'Cache-Control': isHtml ? 'no-store' : 'no-cache',
     });
     fs.createReadStream(file).pipe(res);
   });
