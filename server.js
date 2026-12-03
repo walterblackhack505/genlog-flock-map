@@ -110,7 +110,7 @@ const sha256 = s => crypto.createHash('sha256').update(s).digest('hex');
 
 // ---------- seed admin ----------
 (function seedAdmin() {
-  const email = (process.env.ADMIN_EMAIL || 'admin@trucksentry.local').toLowerCase();
+  const email = (process.env.ADMIN_EMAIL || 'admin').toLowerCase();
   if (q.userByEmail.get(email)) return;
   const generated = !process.env.ADMIN_PASSWORD;
   const pw = process.env.ADMIN_PASSWORD || crypto.randomBytes(9).toString('base64url');
@@ -311,7 +311,7 @@ async function handleApi(req, res, url) {
     if (rateLimited('login:' + clientIp(req), 20, 15 * 60 * 1000) || rateLimited('login:' + email, 8, 15 * 60 * 1000))
       throw httpError(429, 'Too many attempts, wait 15 minutes');
     const user = q.userByEmail.get(email);
-    if (!user || !verifyPassword(String(b.password || ''), user.password_hash)) throw httpError(401, 'Wrong email or password');
+    if (!user || !verifyPassword(String(b.password || ''), user.password_hash)) throw httpError(401, 'Wrong login or password');
     if (user.status !== 'active') throw httpError(403, 'This account is blocked. Contact support.');
     return json(res, 200, { user: publicUser(user) }, { 'Set-Cookie': startSession(req, res, user) });
   }
