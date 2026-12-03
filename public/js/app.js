@@ -1,6 +1,13 @@
 (() => {
   'use strict';
-  window.addEventListener('error', (e) => { const el = document.getElementById('status'); if (el) { el.textContent = '⚠️ Script error: ' + e.message; el.classList.add('warn'); } });
+  function showError(where, err) {
+    console.error('[TruckSentry]', where, err);
+    const el = document.getElementById('status');
+    if (el) { el.textContent = '⚠️ ' + where + ': ' + (err && (err.stack || err.message) || err).toString().split('\n').slice(0, 2).join(' | '); el.classList.add('warn'); }
+  }
+  window.addEventListener('error', (e) => showError('Script error', e.error || (e.message + ' @ ' + e.filename + ':' + e.lineno)));
+  window.addEventListener('unhandledrejection', (e) => showError('Promise error', e.reason));
+  const safe = (where, fn) => function (...a) { try { return fn.apply(this, a); } catch (err) { showError(where, err); } };
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const KINDS = { flock: 'Flock Safety', genlogs: 'GenLogs', other: 'Other ALPR' };
@@ -43,7 +50,7 @@
   // ---------- map ----------
   let start = { lat: 39.5, lng: -98.35, z: 5 };
   try { const s = JSON.parse(localStorage.getItem('ts_view') || 'null'); if (s && Number.isFinite(s.lat)) start = s; } catch {}
-  const map = L.map('map', { zoomControl: true, worldCopyJump: true }).setView([start.lat, start.lng], start.z);
+  const map = L.map('map', { zoomControl: true, worldCopyJump: true, minZoom: 3, maxZoom: 20 }).setView([start.lat, start.lng], start.z);
   map.zoomControl.setPosition('bottomright');
   // Base maps. OSM data everywhere; CARTO serves the tiles (tile.openstreetmap.org blocks most third-party apps).
   const OSM_ATTR = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
@@ -71,7 +78,7 @@
     L.control.layers(baseMaps, null, { position: 'bottomleft' }).addTo(map);
     map.on('baselayerchange', (e) => { try { localStorage.setItem('ts_base', e.name); } catch {} });
   }
-  api('/api/config').then(c => setupBaseMaps(c.cartoKey)).catch(() => setupBaseMaps(null));
+  api('/api/config').then(c => setupBaseMaps(c.cartoKey), () => setupBaseMaps(null)).catch(err => showError('basemap', err));
 
   const groups = {};
   for (const k of Object.keys(KINDS)) {
@@ -168,12 +175,12 @@
       setStatus('⚠️ ' + esc(err.message), true);
     }
   }
-  map.on('moveend', () => {
+  map.on('moveend', safe('moveend', () => {
     try { const c = map.getCenter(); localStorage.setItem('ts_view', JSON.stringify({ lat: c.lat, lng: c.lng, z: map.getZoom() })); } catch {}
     updateCounts();
-    clearTimeout(timer); timer = setTimeout(load, 450);
-  });
-  load();
+    clearTimeout(timer); timer = setTimeout(safe('load', load), 450);
+  }));
+  safe('load', load)();
 
   // ---------- search (Nominatim) ----------
   const results = $('searchResults');
