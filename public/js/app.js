@@ -44,10 +44,19 @@
   try { const s = JSON.parse(localStorage.getItem('ts_view') || 'null'); if (s && Number.isFinite(s.lat)) start = s; } catch {}
   const map = L.map('map', { zoomControl: true, worldCopyJump: true }).setView([start.lat, start.lng], start.z);
   map.zoomControl.setPosition('bottomright');
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    maxZoom: 19,
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-  }).addTo(map);
+  // Base maps. OSM data everywhere; CARTO serves the tiles (tile.openstreetmap.org blocks most third-party apps).
+  const OSM_ATTR = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
+  const CARTO_ATTR = OSM_ATTR + ' &copy; <a href="https://carto.com/attributions">CARTO</a>';
+  const baseMaps = {
+    'Dark': L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { maxZoom: 20, subdomains: 'abcd', attribution: CARTO_ATTR }),
+    'Streets': L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', { maxZoom: 20, subdomains: 'abcd', attribution: CARTO_ATTR }),
+    'Light': L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', { maxZoom: 20, subdomains: 'abcd', attribution: CARTO_ATTR }),
+  };
+  let baseName = 'Streets';
+  try { const b = localStorage.getItem('ts_base'); if (b && baseMaps[b]) baseName = b; } catch {}
+  baseMaps[baseName].addTo(map);
+  L.control.layers(baseMaps, null, { position: 'bottomleft' }).addTo(map);
+  map.on('baselayerchange', (e) => { try { localStorage.setItem('ts_base', e.name); } catch {} });
 
   const groups = {};
   for (const k of Object.keys(KINDS)) {

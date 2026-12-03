@@ -47,7 +47,7 @@ Natijalar serverda 30 daqiqa keshlanadi, shuning uchun Overpass'ga yuk kam tusha
 
 ### Litsenziya va cheklovlar
 - Xaritada OSM attributsiyasi ("© OpenStreetMap contributors") turishi shart: bor.
-- `tile.openstreetmap.org` tile serveri katta tijoriy trafik uchun mo'ljallanmagan. Foydalanuvchilar ko'paysa, MapTiler, Stadia Maps yoki Thunderforest kabi tile provayderga o'ting: `public/js/app.js` dagi `L.tileLayer(...)` manzilini almashtirish kifoya.
+- Xarita foni (tile) hozir CARTO basemaps orqali keladi (Streets / Dark / Light, chap pastda tanlanadi). `tile.openstreetmap.org` uchinchi tomon ilovalarini bloklaydi. CARTO bepul tarifi cheklangan va tijoriy foydalanish uchun litsenziya talab qiladi; saytni sotishni boshlaganda MapTiler yoki Stadia Maps kalitiga o.tish kerak (`public/js/app.js` dagi `baseMaps`).
 - Ommaviy Overpass serverlari ham cheklangan; katta yuklamada o'z Overpass serveringizni ko'tarish yoki pullik provayder tavsiya etiladi.
 
 ## Fayllar
