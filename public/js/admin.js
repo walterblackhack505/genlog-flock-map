@@ -1,0 +1,74 @@
+(() => {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const fmt = (d) => d ? new Date(d.replace(' ', 'T') + 'Z').toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '—';
+
+  async function api(url, opts = {}) {
+    const r = await fetch(url, { headers: { 'Content-Type': 'application/json' }, ...opts });
+    if (r.status === 401) { location.href = '/login'; throw new Error('Logged out'); }
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(data.error || 'Request failed');
+    return data;
+  }
+
+  let users = [], meId = null;
+  api('/api/me').then(({ user }) => { meId = user.id; $('meName').textContent = user.full_name; render(); });
+  $('logout').onclick = async () => { await fetch('/api/logout', { method: 'POST' }); location.href = '/'; };
+  $('burger').onclick = () => $('side').classList.toggle('open');
+
+  async function load() {
+    const [stats, list] = await Promise.all([api('/api/admin/stats'), api('/api/admin/users')]);
+    for (const k of ['total', 'today', 'week', 'online', 'blocked']) $('s-' + k).textContent = Number(stats[k] || 0).toLocaleString();
+    users = list.users;
+    render();
+  }
+
+  function render() {
+    const f = $('filter').value.trim().toLowerCase();
+    const st = $('statusFilter').value;
+    const rows = users.filter(u => (!st || u.status === st) &&
+      (!f || [u.full_name, u.company, u.email, u.usdot, u.phone].join(' ').toLowerCase().includes(f)));
+    if (!rows.length) { $('rows').innerHTML = '<tr><td colspan="13" class="empty">No users found</td></tr>'; return; }
+    $('rows').innerHTML = rows.map(u => {
+      const self = u.id === meId;
+      const actions = self ? '<span class="muted">you</span>' : `
+        <button class="btn ghost sm" data-act="${u.status === 'active' ? 'block' : 'unblock'}" data-id="${u.id}">${u.status === 'active' ? 'Block' : 'Unblock'}</button>
+        <button class="btn ghost sm" data-act="${u.role === 'admin' ? 'demote' : 'promote'}" data-id="${u.id}">${u.role === 'admin' ? 'Make user' : 'Make admin'}</button>
+        <button class="btn danger sm" data-act="delete" data-id="${u.id}">Delete</button>`;
+      return `<tr>
+        <td class="muted">${u.id}</td><td><b>${esc(u.full_name)}</b></td><td>${esc(u.company || '—')}</td>
+        <td>${u.usdot ? `<a href="https://safer.fmcsa.dot.gov/query.asp?searchtype=ANY&query_type=queryCarrierSnapshot&query_param=USDOT&query_string=${encodeURIComponent(u.usdot)}" target="_blank" rel="noopener">${esc(u.usdot)}</a>` : '—'}</td>
+        <td>${esc(u.fleet_size || '—')}</td>
+        <td><a href="mailto:${esc(u.email)}">${esc(u.email)}</a></td><td>${esc(u.phone || '—')}</td>
+        <td><span class="pill ${u.role}">${u.role}</span></td><td><span class="pill ${u.status}">${u.status}</span></td>
+        <td>${fmt(u.created_at)}</td><td>${fmt(u.last_login_at)}</td><td>${u.login_count}</td>
+        <td style="display:flex;gap:6px">${actions}</td></tr>`;
+    }).join('');
+  }
+
+  $('rows').addEventListener('click', async (e) => {
+    const b = e.target.closest('button[data-act]');
+    if (!b) return;
+    const id = b.dataset.id, act = b.dataset.act;
+    const u = users.find(x => String(x.id) === id);
+    try {
+      if (act === 'delete') {
+        if (!confirm(`Delete ${u.full_name} (${u.email})? This cannot be undone.`)) return;
+        await api('/api/admin/users/' + id, { method: 'DELETE' });
+      } else {
+        const body = act === 'block' ? { status: 'blocked' } : act === 'unblock' ? { status: 'active' }
+                   : act === 'promote' ? { role: 'admin' } : { role: 'user' };
+        if (act === 'promote' && !confirm(`Give ${u.full_name} full admin access?`)) return;
+        await api('/api/admin/users/' + id, { method: 'PATCH', body: JSON.stringify(body) });
+      }
+      await load();
+    } catch (err) { alert(err.message); }
+  });
+
+  $('filter').addEventListener('input', render);
+  $('statusFilter').addEventListener('change', render);
+  $('refresh').onclick = load;
+  load().catch(err => { $('rows').innerHTML = `<tr><td colspan="13" class="empty">${esc(err.message)}</td></tr>`; });
+  setInterval(() => load().catch(() => {}), 60000);
+})();

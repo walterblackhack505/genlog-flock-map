@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Map — TruckSentry</title>
+<link rel="icon" href="/img/logo.svg">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/MarkerCluster.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/MarkerCluster.Default.min.css">
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<div class="shell">
+  <aside class="side" id="side">
+    <a class="logo" href="/app"><span class="mark"><img src="/img/logo.svg" width="20" height="20" alt=""></span><span>Truck<b>Sentry</b></span></a>
+    <button class="menu-item active" data-view="mapView"><span class="i">🗺️</span>Camera map</button>
+    <button class="menu-item" data-view="listView"><span class="i">📋</span>Cameras in view</button>
+    <button class="menu-item" data-view="accountView"><span class="i">👤</span>My account</button>
+    <button class="menu-item" data-view="helpView"><span class="i">❔</span>Help</button>
+    <a class="menu-item" href="/admin" id="adminLink" style="display:none"><span class="i">🛡️</span>Admin panel</a>
+    <div class="sep"></div>
+    <button class="menu-item" id="logout"><span class="i">↩︎</span>Log out</button>
+    <div class="me"><div class="n" id="meName">…</div><div class="c" id="meCompany"></div></div>
+  </aside>
+
+  <main class="main">
+    <div class="mobile-top"><button id="burger" aria-label="Menu">☰</button><b>TruckSentry</b></div>
+
+    <!-- MAP -->
+    <section class="view active" id="mapView">
+      <div id="map"></div>
+      <form class="ov search" id="searchForm">
+        <input class="input" id="searchInput" placeholder="Search city, address or truck stop…" autocomplete="off">
+        <button class="btn sm" type="submit">Search</button>
+      </form>
+      <div class="ov search-results" id="searchResults"></div>
+      <div class="ov locate"><button id="locateBtn" title="Show my location">📍 My location</button></div>
+      <div class="ov layers">
+        <h4>Camera layers</h4>
+        <label class="layer"><span><input type="checkbox" data-kind="flock" checked><i class="sw" style="background:var(--flock)"></i>Flock Safety</span><span class="cnt" id="c-flock">0</span></label>
+        <label class="layer"><span><input type="checkbox" data-kind="genlogs" checked><i class="sw" style="background:var(--genlogs)"></i>GenLogs</span><span class="cnt" id="c-genlogs">0</span></label>
+        <label class="layer"><span><input type="checkbox" data-kind="other" checked><i class="sw" style="background:var(--other)"></i>Other ALPR</span><span class="cnt" id="c-other">0</span></label>
+      </div>
+      <div class="ov status" id="status">Move the map to load cameras</div>
+    </section>
+
+    <!-- LIST -->
+    <section class="view" id="listView">
+      <div class="page">
+        <h2>Cameras in view</h2>
+        <p class="sub">Cameras inside the current map area, for the layers you have turned on. Click a row to jump to it.</p>
+        <div class="toolbar">
+          <input class="input" id="listFilter" placeholder="Filter by operator or vendor…">
+          <button class="btn ghost sm" id="csvBtn">Download CSV</button>
+        </div>
+        <div class="tablewrap">
+          <table class="t"><thead><tr><th>Type</th><th>Vendor</th><th>Operator</th><th>Facing</th><th>Coordinates</th><th>OSM</th></tr></thead>
+          <tbody id="listBody"></tbody></table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ACCOUNT -->
+    <section class="view" id="accountView">
+      <div class="page">
+        <h2>My account</h2>
+        <p class="sub">Update your company details and password.</p>
+        <form class="form-card" id="profileForm">
+          <h3>Profile</h3>
+          <div class="alert" id="profileMsg"></div>
+          <div class="row2">
+            <div class="field"><label>Full name</label><input class="input" name="full_name"></div>
+            <div class="field"><label>Company</label><input class="input" name="company"></div>
+          </div>
+          <div class="row2">
+            <div class="field"><label>USDOT #</label><input class="input" name="usdot" inputmode="numeric"></div>
+            <div class="field"><label>Fleet size</label>
+              <select class="input" name="fleet_size"><option value="">—</option><option>1–5</option><option>6–20</option><option>21–50</option><option>51–200</option><option>200+</option></select></div>
+          </div>
+          <div class="row2">
+            <div class="field"><label>Email</label><input class="input" name="email" disabled></div>
+            <div class="field"><label>Phone</label><input class="input" name="phone"></div>
+          </div>
+          <button class="btn" type="submit">Save changes</button>
+        </form>
+        <form class="form-card" id="pwForm">
+          <h3>Change password</h3>
+          <div class="alert" id="pwMsg"></div>
+          <div class="row2">
+            <div class="field"><label>Current password</label><input class="input" type="password" name="current" autocomplete="current-password"></div>
+            <div class="field"><label>New password</label><input class="input" type="password" name="next" autocomplete="new-password"></div>
+          </div>
+          <button class="btn" type="submit">Update password</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- HELP -->
+    <section class="view" id="helpView">
+      <div class="page">
+        <h2>Help</h2>
+        <div class="help-list">
+          <p><b>Loading cameras.</b> Cameras load for the area you are looking at. If you are zoomed out too far you will see “Zoom in to load cameras”. Zoom in to roughly a metro area or a stretch of interstate.</p>
+          <p><b>Colors.</b> <span style="color:var(--flock)">Red</span> is Flock Safety, <span style="color:var(--genlogs)">orange</span> is GenLogs, <span style="color:var(--other)">purple</span> is any other license plate reader (Motorola/Vigilant, Axon, Rekor and others). The shaded cone shows the direction a camera faces when it is known.</p>
+          <p><b>Where the data comes from.</b> Locations come from OpenStreetMap, where volunteers add cameras they have seen. Coverage is very good in some states and thin in others, and GenLogs roadside units are only shown where someone has mapped them. A place with no marker is not proof that there is no camera.</p>
+          <p><b>Fixing or adding a camera.</b> Click “Open in OSM” on any camera to see or edit it on openstreetmap.org.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/leaflet.markercluster.min.js"></script>
+<script src="/js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Admin — TruckSentry</title>
+<link rel="icon" href="/img/logo.svg">
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<div class="shell">
+  <aside class="side" id="side">
+    <a class="logo" href="/admin"><span class="mark"><img src="/img/logo.svg" width="20" height="20" alt=""></span><span>Truck<b>Sentry</b></span></a>
+    <a class="menu-item active" href="/admin"><span class="i">👥</span>Registered users</a>
+    <a class="menu-item" href="/app"><span class="i">🗺️</span>Camera map</a>
+    <div class="sep"></div>
+    <button class="menu-item" id="logout"><span class="i">↩︎</span>Log out</button>
+    <div class="me"><div class="n" id="meName">…</div><div class="c">Administrator</div></div>
+  </aside>
+  <main class="main">
+    <div class="mobile-top"><button id="burger" aria-label="Menu">☰</button><b>Admin</b></div>
+    <section class="view active">
+      <div class="page" style="max-width:none">
+        <h2>Registered users</h2>
+        <p class="sub">Everyone who signed up. Block a user to log them out and stop access.</p>
+        <div class="cards">
+          <div class="card"><div class="l">Total users</div><div class="v" id="s-total">–</div></div>
+          <div class="card"><div class="l">Signed up today</div><div class="v" id="s-today">–</div></div>
+          <div class="card"><div class="l">Last 7 days</div><div class="v" id="s-week">–</div></div>
+          <div class="card"><div class="l">Logged in now</div><div class="v" id="s-online">–</div></div>
+          <div class="card"><div class="l">Blocked</div><div class="v" id="s-blocked">–</div></div>
+        </div>
+        <div class="toolbar">
+          <input class="input" id="filter" placeholder="Search name, company, email, USDOT…">
+          <select class="input" id="statusFilter" style="max-width:170px">
+            <option value="">All statuses</option><option value="active">Active</option><option value="blocked">Blocked</option>
+          </select>
+          <a class="btn ghost sm" href="/api/admin/users.csv">Export CSV</a>
+          <button class="btn ghost sm" id="refresh">Refresh</button>
+        </div>
+        <div class="tablewrap">
+          <table class="t">
+            <thead><tr><th>#</th><th>Name</th><th>Company</th><th>USDOT</th><th>Fleet</th><th>Email</th><th>Phone</th><th>Role</th><th>Status</th><th>Registered</th><th>Last login</th><th>Logins</th><th></th></tr></thead>
+            <tbody id="rows"><tr><td colspan="13" class="empty">Loading…</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+<script src="/js/admin.js"></script>
+</body>
+</html>

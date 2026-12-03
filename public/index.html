@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TruckSentry — License plate reader map for trucking companies</title>
+<meta name="description" content="See Flock Safety, GenLogs and other license plate reader cameras on one map. Built for trucking companies, dispatchers and fleet security teams.">
+<link rel="icon" href="/img/logo.svg">
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<nav class="nav">
+  <a class="logo" href="/"><span class="mark"><img src="/img/logo.svg" width="20" height="20" alt=""></span><span>Truck<b>Sentry</b></span></a>
+  <div class="links">
+    <a class="btn ghost" href="/login">Log in</a>
+    <a class="btn" href="/register">Create account</a>
+  </div>
+</nav>
+
+<section class="hero">
+  <div>
+    <span class="badge">For fleets, dispatchers and cargo-security teams</span>
+    <h1>Know where the <span>plate readers</span> are on every route</h1>
+    <p class="lead">TruckSentry shows Flock Safety, GenLogs and other ALPR cameras on a live map. Use it to plan safer parking, pick yards with camera coverage and know where a stolen truck is likely to be picked up by a reader.</p>
+    <div class="cta">
+      <a class="btn" href="/register">Start free</a>
+      <a class="btn ghost" href="/login">I already have an account</a>
+    </div>
+  </div>
+  <div class="mapcard" aria-hidden="true">
+    <div class="fake">
+      <div class="road" style="left:0;right:0;top:46%;height:12px"></div>
+      <div class="road" style="top:0;bottom:0;left:38%;width:10px"></div>
+      <div class="road" style="top:0;bottom:0;left:74%;width:8px;transform:rotate(14deg)"></div>
+      <div class="dot" style="left:30%;top:38%;background:var(--flock)"></div>
+      <div class="dot" style="left:46%;top:58%;background:var(--flock)"></div>
+      <div class="dot" style="left:64%;top:40%;background:var(--genlogs);box-shadow:0 0 0 6px rgba(245,158,11,.18)"></div>
+      <div class="dot" style="left:78%;top:22%;background:var(--flock)"></div>
+      <div class="dot" style="left:15%;top:52%;background:var(--other);box-shadow:0 0 0 6px rgba(168,85,247,.18)"></div>
+      <div class="dot" style="left:84%;top:70%;background:var(--genlogs);box-shadow:0 0 0 6px rgba(245,158,11,.18)"></div>
+    </div>
+    <div class="legend">
+      <span><i class="sw" style="background:var(--flock)"></i>Flock Safety</span>
+      <span><i class="sw" style="background:var(--genlogs)"></i>GenLogs</span>
+      <span><i class="sw" style="background:var(--other)"></i>Other ALPR</span>
+    </div>
+  </div>
+</section>
+
+<section class="features">
+  <div class="feature"><div class="ic">🗺️</div><h3>One map, every reader</h3><p>Camera locations from OpenStreetMap, grouped by vendor, with the direction each camera faces.</p></div>
+  <div class="feature"><div class="ic">🚛</div><h3>Made for trucking</h3><p>Check truck stops, yards and drop locations before you park a loaded trailer overnight.</p></div>
+  <div class="feature"><div class="ic">🔒</div><h3>Private team access</h3><p>Each dispatcher or safety manager gets their own login. Your admin controls who has access.</p></div>
+</section>
+
+<section class="how">
+  <h2>How it works</h2>
+  <div class="steps">
+    <div class="step"><b>1. Create an account</b><span>Sign up with your company name and email.</span></div>
+    <div class="step"><b>2. Open the map</b><span>Search a city, address or truck stop, or use your location.</span></div>
+    <div class="step"><b>3. Check coverage</b><span>Turn camera types on and off and tap any camera for details.</span></div>
+  </div>
+</section>
+
+<footer>
+  <span>© <span id="y"></span> TruckSentry</span>
+  <span>Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>, ODbL. Camera locations are crowdsourced and may be incomplete.</span>
+</footer>
+<script>document.getElementById('y').textContent = new Date().getFullYear();</script>
+</body>
+</html>

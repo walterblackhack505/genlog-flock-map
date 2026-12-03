@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Create account — TruckSentry</title>
+<link rel="icon" href="/img/logo.svg">
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<div class="auth-wrap">
+  <form class="auth" id="f" novalidate>
+    <a class="logo" href="/"><span class="mark"><img src="/img/logo.svg" width="20" height="20" alt=""></span><span>Truck<b>Sentry</b></span></a>
+    <h1>Create your account</h1>
+    <p class="sub">Takes less than a minute.</p>
+    <div class="alert" id="msg"></div>
+    <div class="field"><label for="full_name">Full name</label><input class="input" id="full_name" autocomplete="name" required></div>
+    <div class="field"><label for="company">Company name</label><input class="input" id="company" autocomplete="organization" required></div>
+    <div class="row2">
+      <div class="field"><label for="usdot">USDOT # <span class="muted">(optional)</span></label><input class="input" id="usdot" inputmode="numeric" maxlength="8"></div>
+      <div class="field"><label for="fleet_size">Fleet size</label>
+        <select class="input" id="fleet_size">
+          <option value="">Select…</option><option>1–5</option><option>6–20</option><option>21–50</option><option>51–200</option><option>200+</option>
+        </select>
+      </div>
+    </div>
+    <div class="row2">
+      <div class="field"><label for="email">Work email</label><input class="input" id="email" type="email" autocomplete="email" required></div>
+      <div class="field"><label for="phone">Phone <span class="muted">(optional)</span></label><input class="input" id="phone" type="tel" autocomplete="tel"></div>
+    </div>
+    <div class="field"><label for="password">Password <span class="muted">(min. 8 characters)</span></label><input class="input" id="password" type="password" autocomplete="new-password" minlength="8" required></div>
+    <label class="check"><input type="checkbox" id="agree"> <span>I agree to the <a href="/terms.html" target="_blank">Terms of Use</a> and understand that camera locations are crowdsourced and may be incomplete.</span></label>
+    <button class="btn w100" id="btn" type="submit">Create account</button>
+    <div class="foot">Already registered? <a href="/login">Log in</a></div>
+  </form>
+</div>
+<script src="/js/auth.js"></script>
+<script>
+authForm('f', '/api/register', () => {
+  const v = id => document.getElementById(id).value;
+  return { full_name: v('full_name'), company: v('company'), usdot: v('usdot'), fleet_size: v('fleet_size'),
+           email: v('email'), phone: v('phone'), password: v('password'), agree: document.getElementById('agree').checked };
+});
+</script>
+</body>
+</html>

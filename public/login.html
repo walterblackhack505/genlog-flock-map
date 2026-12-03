@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Log in — TruckSentry</title>
+<link rel="icon" href="/img/logo.svg">
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<div class="auth-wrap">
+  <form class="auth" id="f" novalidate>
+    <a class="logo" href="/"><span class="mark"><img src="/img/logo.svg" width="20" height="20" alt=""></span><span>Truck<b>Sentry</b></span></a>
+    <h1>Welcome back</h1>
+    <p class="sub">Log in to open the camera map.</p>
+    <div class="alert" id="msg"></div>
+    <div class="field"><label for="email">Email</label><input class="input" id="email" type="email" autocomplete="email" required></div>
+    <div class="field"><label for="password">Password</label><input class="input" id="password" type="password" autocomplete="current-password" required></div>
+    <button class="btn w100" id="btn" type="submit">Log in</button>
+    <div class="foot">No account yet? <a href="/register">Create one</a></div>
+  </form>
+</div>
+<script src="/js/auth.js"></script>
+<script>
+authForm('f', '/api/login', () => ({
+  email: document.getElementById('email').value,
+  password: document.getElementById('password').value,
+}));
+</script>
+</body>
+</html>

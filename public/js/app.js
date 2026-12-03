@@ -1,0 +1,249 @@
+(() => {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const KINDS = { flock: 'Flock Safety', genlogs: 'GenLogs', other: 'Other ALPR' };
+  const MAX_SPAN = 3;
+
+  async function api(url, opts = {}) {
+    const r = await fetch(url, { headers: { 'Content-Type': 'application/json' }, ...opts });
+    if (r.status === 401) { location.href = '/login'; throw new Error('Logged out'); }
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) { const e = new Error(data.error || 'Request failed'); e.status = r.status; throw e; }
+    return data;
+  }
+
+  // ---------- user ----------
+  let me = null;
+  api('/api/me').then(({ user }) => {
+    me = user;
+    $('meName').textContent = user.full_name;
+    $('meCompany').textContent = user.company || user.email;
+    if (user.role === 'admin') $('adminLink').style.display = '';
+    const f = $('profileForm');
+    for (const k of ['full_name', 'company', 'usdot', 'fleet_size', 'email', 'phone']) if (f[k]) f[k].value = user[k] || '';
+  }).catch(() => {});
+
+  $('logout').onclick = async () => { await fetch('/api/logout', { method: 'POST' }); location.href = '/'; };
+
+  // ---------- menu ----------
+  const side = $('side');
+  document.querySelectorAll('.menu-item[data-view]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.menu-item[data-view]').forEach(b => b.classList.toggle('active', b === btn));
+      document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === btn.dataset.view));
+      side.classList.remove('open');
+      if (btn.dataset.view === 'mapView') setTimeout(() => map.invalidateSize(), 50);
+      if (btn.dataset.view === 'listView') renderList();
+    });
+  });
+  $('burger').onclick = () => side.classList.toggle('open');
+
+  // ---------- map ----------
+  let start = { lat: 39.5, lng: -98.35, z: 5 };
+  try { const s = JSON.parse(localStorage.getItem('ts_view') || 'null'); if (s && Number.isFinite(s.lat)) start = s; } catch {}
+  const map = L.map('map', { zoomControl: true, worldCopyJump: true }).setView([start.lat, start.lng], start.z);
+  map.zoomControl.setPosition('bottomright');
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19,
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+  }).addTo(map);
+
+  const groups = {};
+  for (const k of Object.keys(KINDS)) {
+    groups[k] = L.markerClusterGroup({ chunkedLoading: true, maxClusterRadius: 45, disableClusteringAtZoom: 16, showCoverageOnHover: false });
+    groups[k].addTo(map);
+  }
+  const cams = new Map(); // id -> camera (with .marker)
+  const enabled = { flock: true, genlogs: true, other: true };
+
+  document.querySelectorAll('.ov.layers input[data-kind]').forEach(cb => {
+    cb.addEventListener('change', () => {
+      enabled[cb.dataset.kind] = cb.checked;
+      cb.checked ? map.addLayer(groups[cb.dataset.kind]) : map.removeLayer(groups[cb.dataset.kind]);
+      updateCounts();
+    });
+  });
+
+  const CARDINAL = { N: 0, NNE: 22.5, NE: 45, ENE: 67.5, E: 90, ESE: 112.5, SE: 135, SSE: 157.5, S: 180, SSW: 202.5, SW: 225, WSW: 247.5, W: 270, WNW: 292.5, NW: 315, NNW: 337.5 };
+  function directions(raw) {
+    if (!raw) return [];
+    return String(raw).split(/[;,]/).map(s => s.trim().toUpperCase()).map(s => {
+      if (s in CARDINAL) return CARDINAL[s];
+      const n = parseFloat(s); return Number.isFinite(n) ? ((n % 360) + 360) % 360 : null;
+    }).filter(v => v !== null).slice(0, 4);
+  }
+  function icon(c) {
+    const cones = directions(c.direction).map(d => `<span class="cone" style="transform:rotate(${d}deg)"></span>`).join('');
+    return L.divIcon({ className: '', html: `<div class="cam k-${c.kind}">${cones}<span class="d"></span></div>`, iconSize: [22, 22], iconAnchor: [11, 11], popupAnchor: [0, -8] });
+  }
+  function popup(c) {
+    const [type, id] = c.id.split('/');
+    const rows = [
+      ['Vendor', c.manufacturer ? esc(c.manufacturer) : '<span class="muted">unknown</span>', true],
+      ['Operator', c.operator], ['Model', c.model], ['Facing', c.direction ? esc(c.direction) + (/^\d/.test(c.direction) ? '°' : '') : null, true],
+      ['Mount', c.mount], ['Zone', c.zone], ['Location', `${c.lat.toFixed(5)}, ${c.lon.toFixed(5)}`],
+    ].filter(r => r[1]).map(r => `<tr><td>${r[0]}</td><td>${r[2] ? r[1] : esc(r[1])}</td></tr>`).join('');
+    return `<h4 style="color:var(--${c.kind})">${KINDS[c.kind]} camera</h4><table>${rows}</table>
+      <div style="margin-top:8px;display:flex;gap:12px">
+        <a href="https://www.openstreetmap.org/${type}/${id}" target="_blank" rel="noopener">Open in OSM</a>
+        <a href="https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${c.lat},${c.lon}" target="_blank" rel="noopener">Street View</a>
+      </div>`;
+  }
+  function addCameras(list) {
+    const fresh = { flock: [], genlogs: [], other: [] };
+    for (const c of list) {
+      if (cams.has(c.id)) continue;
+      c.marker = L.marker([c.lat, c.lon], { icon: icon(c) }).bindPopup(() => popup(c), { maxWidth: 300 });
+      cams.set(c.id, c);
+      fresh[c.kind].push(c.marker);
+    }
+    for (const k of Object.keys(fresh)) if (fresh[k].length) groups[k].addLayers(fresh[k]);
+  }
+  function inView() {
+    const b = map.getBounds();
+    const out = [];
+    for (const c of cams.values()) if (enabled[c.kind] && b.contains([c.lat, c.lon])) out.push(c);
+    return out;
+  }
+  function updateCounts() {
+    const b = map.getBounds(); const n = { flock: 0, genlogs: 0, other: 0 };
+    for (const c of cams.values()) if (b.contains([c.lat, c.lon])) n[c.kind]++;
+    for (const k in n) $('c-' + k).textContent = n[k].toLocaleString();
+    return n;
+  }
+
+  const status = $('status');
+  function setStatus(html, warn) { status.innerHTML = html; status.classList.toggle('warn', !!warn); }
+
+  let timer = null, reqId = 0;
+  async function load() {
+    const b = map.getBounds();
+    const s = Math.max(-90, b.getSouth()), n = Math.min(90, b.getNorth());
+    let w = b.getWest(), e = b.getEast();
+    if (e - w >= 360) { w = -180; e = 180; }
+    else { w = ((w + 180) % 360 + 360) % 360 - 180; e = w + (b.getEast() - b.getWest()); }
+    if (n - s > MAX_SPAN || e - w > MAX_SPAN) {
+      const c = updateCounts(); const total = c.flock + c.genlogs + c.other;
+      setStatus(`🔎 Zoom in to load cameras${total ? ` · ${total.toLocaleString()} already loaded here` : ''}`, true);
+      return;
+    }
+    if (e > 180) e = 180; // keep it simple at the antimeridian
+    const my = ++reqId;
+    setStatus('<span class="spin"></span>Loading cameras…');
+    try {
+      const data = await api(`/api/cameras?bbox=${[s, w, n, e].map(v => v.toFixed(4)).join(',')}`);
+      if (my !== reqId) return;
+      addCameras(data.cameras);
+      const c = updateCounts(); const total = c.flock + c.genlogs + c.other;
+      setStatus(total ? `${total.toLocaleString()} cameras in view` : 'No mapped cameras in this area');
+    } catch (err) {
+      if (my !== reqId) return;
+      setStatus('⚠️ ' + esc(err.message), true);
+    }
+  }
+  map.on('moveend', () => {
+    try { const c = map.getCenter(); localStorage.setItem('ts_view', JSON.stringify({ lat: c.lat, lng: c.lng, z: map.getZoom() })); } catch {}
+    updateCounts();
+    clearTimeout(timer); timer = setTimeout(load, 450);
+  });
+  load();
+
+  // ---------- search (Nominatim) ----------
+  const results = $('searchResults');
+  $('searchForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const qv = $('searchInput').value.trim();
+    if (!qv) return;
+    results.style.display = 'block';
+    results.innerHTML = '<div><span class="spin"></span>Searching…</div>';
+    try {
+      const r = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&q=${encodeURIComponent(qv)}`, { headers: { 'Accept-Language': 'en' } });
+      const list = await r.json();
+      if (!list.length) { results.innerHTML = '<div class="muted">Nothing found</div>'; return; }
+      results.innerHTML = '';
+      for (const p of list) {
+        const d = document.createElement('div');
+        d.textContent = p.display_name;
+        d.onclick = () => {
+          results.style.display = 'none';
+          const bb = p.boundingbox && p.boundingbox.map(Number);
+          if (bb && bb[1] - bb[0] < 2) map.fitBounds([[bb[0], bb[2]], [bb[1], bb[3]]], { maxZoom: 14 });
+          else map.setView([+p.lat, +p.lon], 11);
+        };
+        results.appendChild(d);
+      }
+    } catch { results.innerHTML = '<div class="muted">Search is unavailable right now</div>'; }
+  });
+  map.on('click', () => { results.style.display = 'none'; });
+
+  // ---------- my location ----------
+  let meMarker = null;
+  $('locateBtn').onclick = () => {
+    if (!navigator.geolocation) return setStatus('Location is not available in this browser', true);
+    setStatus('<span class="spin"></span>Finding your location…');
+    navigator.geolocation.getCurrentPosition((pos) => {
+      const ll = [pos.coords.latitude, pos.coords.longitude];
+      if (meMarker) meMarker.remove();
+      meMarker = L.circleMarker(ll, { radius: 8, color: '#fff', weight: 3, fillColor: '#2f7cf6', fillOpacity: 1 }).addTo(map).bindPopup('You are here');
+      map.setView(ll, 13);
+    }, () => setStatus('Could not get your location (permission denied?)', true), { enableHighAccuracy: true, timeout: 10000 });
+  };
+
+  // ---------- list view ----------
+  function currentRows() {
+    const f = $('listFilter').value.trim().toLowerCase();
+    return inView().filter(c => !f || [c.manufacturer, c.operator, KINDS[c.kind]].join(' ').toLowerCase().includes(f));
+  }
+  function renderList() {
+    const rows = currentRows();
+    const body = $('listBody');
+    if (!rows.length) { body.innerHTML = '<tr><td colspan="6" class="empty">No cameras in the current map area. Go to the map, zoom in and wait for cameras to load.</td></tr>'; return; }
+    const shown = rows.slice(0, 1000);
+    body.innerHTML = shown.map((c, i) => {
+      const [type, id] = c.id.split('/');
+      return `<tr data-i="${i}" style="cursor:pointer">
+        <td><i class="sw" style="background:var(--${c.kind})"></i>${KINDS[c.kind]}</td>
+        <td>${esc(c.manufacturer || '—')}</td><td>${esc(c.operator || '—')}</td><td>${esc(c.direction || '—')}</td>
+        <td class="muted">${c.lat.toFixed(5)}, ${c.lon.toFixed(5)}</td>
+        <td><a href="https://www.openstreetmap.org/${type}/${id}" target="_blank" rel="noopener" onclick="event.stopPropagation()">view</a></td></tr>`;
+    }).join('') + (rows.length > 1000 ? `<tr><td colspan="6" class="muted">Showing 1,000 of ${rows.length.toLocaleString()} — zoom in or filter to narrow down.</td></tr>` : '');
+    body.querySelectorAll('tr[data-i]').forEach(tr => tr.onclick = () => {
+      const c = shown[+tr.dataset.i];
+      document.querySelector('.menu-item[data-view="mapView"]').click();
+      setTimeout(() => groups[c.kind].zoomToShowLayer(c.marker, () => c.marker.openPopup()), 80);
+    });
+  }
+  $('listFilter').addEventListener('input', renderList);
+  $('csvBtn').onclick = () => {
+    const rows = currentRows();
+    const q = v => { const s = String(v ?? ''); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+    const csv = ['type,vendor,operator,direction,lat,lon,osm_url',
+      ...rows.map(c => [KINDS[c.kind], c.manufacturer, c.operator, c.direction, c.lat, c.lon, 'https://www.openstreetmap.org/' + c.id].map(q).join(','))].join('\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+    a.download = 'trucksentry-cameras.csv'; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+
+  // ---------- account ----------
+  function flash(el, text, ok) { el.textContent = text; el.className = 'alert ' + (ok ? 'ok' : 'err'); }
+  $('profileForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = e.target;
+    try {
+      const { user } = await api('/api/me', { method: 'PUT', body: JSON.stringify({
+        full_name: f.full_name.value, company: f.company.value, usdot: f.usdot.value, fleet_size: f.fleet_size.value, phone: f.phone.value }) });
+      $('meName').textContent = user.full_name; $('meCompany').textContent = user.company || user.email;
+      flash($('profileMsg'), 'Saved', true);
+    } catch (err) { flash($('profileMsg'), err.message); }
+  });
+  $('pwForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = e.target;
+    try {
+      await api('/api/me/password', { method: 'POST', body: JSON.stringify({ current: f.current.value, next: f.next.value }) });
+      f.reset(); flash($('pwMsg'), 'Password updated', true);
+    } catch (err) { flash($('pwMsg'), err.message); }
+  });
+})();
