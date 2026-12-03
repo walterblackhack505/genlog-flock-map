@@ -33,6 +33,13 @@ Natijalar serverda 30 daqiqa keshlanadi, shuning uchun Overpass'ga yuk kam tusha
 
 **Muhim:** GenLogs kameralari OSM'da Flock'chalik ko'p belgilanmagan, ularning soni kam bo'lishi mumkin.
 
+## Render'ga qo'yish (bepul, sinov uchun)
+1. https://dashboard.render.com → **New → Blueprint** → `genlog-flock-map` repo'sini tanlang
+2. `ADMIN_EMAIL` va `ADMIN_PASSWORD` ni kiriting → **Apply**
+3. 2–3 daqiqadan keyin sayt `https://genlog-flock-map.onrender.com` (yoki shunga o'xshash) manzilda ochiladi
+
+⚠️ Bepul tarifda baza har deploy/restartda va sayt 15 daqiqa jim turib uxlaganda tozalanadi. Admin akkaunt `.env`/Render sozlamalaridan har safar qayta yaratiladi, lekin ro'yxatdan o'tgan foydalanuvchilar o'chadi. Doimiy ishlatish uchun pullik tarif + persistent disk (`DB_FILE=/var/data/trucksentry.db`) yoki Postgres kerak.
+
 ## Serverga qo'yish (production)
 - Har qanday VPS (DigitalOcean, Hetzner va h.k.) yoki Render/Railway: `node server.js`
 - Nginx/Caddy orqali HTTPS qo'ying va `.env` da `COOKIE_SECURE=true` qiling

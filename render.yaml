@@ -1,0 +1,19 @@
+# Render Blueprint — free test deployment.
+# NOTE: on the Free plan the SQLite database is wiped on every deploy/restart/spin-down.
+services:
+  - type: web
+    name: genlog-flock-map
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
