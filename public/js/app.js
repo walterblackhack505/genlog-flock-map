@@ -11,7 +11,7 @@
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const KINDS = { flock: 'Flock Safety', genlogs: 'GenLogs', other: 'Other ALPR' };
-  const MAX_SPAN = 1.5;
+  let MAX_SPAN = 1.5;
 
   async function api(url, opts = {}) {
     const r = await fetch(url, { headers: { 'Content-Type': 'application/json' }, ...opts });
@@ -78,7 +78,7 @@
     L.control.layers(baseMaps, null, { position: 'bottomleft' }).addTo(map);
     map.on('baselayerchange', (e) => { try { localStorage.setItem('ts_base', e.name); } catch {} });
   }
-  api('/api/config').then(c => setupBaseMaps(c.cartoKey), () => setupBaseMaps(null)).catch(err => showError('basemap', err));
+  api('/api/config').then(c => { if (c.maxSpan) { MAX_SPAN = c.maxSpan; load(); } setupBaseMaps(c.cartoKey); }, () => setupBaseMaps(null)).catch(err => showError('basemap', err));
 
   const groups = {};
   for (const k of Object.keys(KINDS)) {
@@ -213,9 +213,11 @@
       if (my !== reqId) return;
       addCameras(data.cameras);
       const c = updateCounts(); const total = c.flock + c.genlogs + c.other;
-      setStatus(total ? `${total.toLocaleString()} cameras in view` : 'No mapped cameras in this area');
+      if (data.truncated) setStatus(`Showing ${data.count.toLocaleString()} of ${data.total.toLocaleString()} cameras · zoom in for all`, true);
+      else setStatus(total ? `${total.toLocaleString()} cameras in view` : 'No mapped cameras in this area');
     } catch (err) {
       if (my !== reqId) return;
+      if (err.status === 422) { setStatus('🔎 ' + esc(err.message), true); return; }
       setStatus('⚠️ ' + esc(err.message), true);
     }
   }

@@ -24,14 +24,15 @@ Birinchi ishga tushganda `.env` dagi email/parol bilan admin akkaunt yaratiladi.
 
 Ma'lumotlar bazasi: `data/trucksentry.db` (SQLite, Node ichida o'rnatilgan). Shu faylni zaxiralab turing.
 
-## Kameralar qayerdan keladi
-Server OpenStreetMap'ning **Overpass API** sidan so'raydi (kalit/ro'yxat shart emas, bepul):
-- `surveillance:type=ALPR` belgilangan barcha kameralar
-- `manufacturer/brand/operator` da "Flock" bo'lsa → Flock, "GenLogs" bo'lsa → GenLogs, qolgani → Other ALPR
+## Kameralar qayerdan keladi (o'z bazamiz)
+Server OpenStreetMap'dagi ALPR kameralarni **AQShning har bir shtati bo'yicha** Overpass API orqali yuklab, o'z SQLite bazasiga (`cameras` jadvali) saqlaydi:
+- birinchi ishga tushishda boshlanadi, keyin har 24 soatda yangilanadi (`SYNC_INTERVAL_HOURS`)
+- OSM'dan o'chirilgan kamera bazadan ham o'chadi; Overpass xato bersa, eski ma'lumot saqlanib qoladi
+- barcha shtatlar bir marta yuklanmaguncha xarita OSM'ga jonli so'rov yuboradi, keyin faqat bazadan o'qiydi (tez, Overpass'ga bog'liq emas)
+- Admin panel → **Camera database**: kameralar soni, har bir shtat holati, **Sync now** / **Re-sync all states**
 
-Natijalar serverda 30 daqiqa keshlanadi, shuning uchun Overpass'ga yuk kam tushadi. Xarita juda uzoqlashtirilsa (3° dan katta hudud), "Zoom in to load cameras" chiqadi.
-
-**Muhim:** GenLogs kameralari OSM'da Flock'chalik ko'p belgilanmagan, ularning soni kam bo'lishi mumkin.
+Turlari: `manufacturer/brand/operator` da "Flock" → Flock, "GenLogs" → GenLogs, qolgani → Other ALPR.
+GenLogs kameralari OSM'da kam belgilangan.
 
 ## Render'ga qo'yish (bepul, sinov uchun)
 1. https://dashboard.render.com → **New → Blueprint** → `genlog-flock-map` repo'sini tanlang

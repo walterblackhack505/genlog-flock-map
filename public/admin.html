@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Admin — TruckSentry</title>
 <link rel="icon" href="/img/logo.svg">
-<link rel="stylesheet" href="/css/style.css?v=7">
+<link rel="stylesheet" href="/css/style.css?v=8">
 </head>
 <body>
 <div class="shell">
   <aside class="side" id="side">
     <a class="logo" href="/admin"><span class="mark"><img src="/img/logo.svg" width="20" height="20" alt=""></span><span>Truck<b>Sentry</b></span></a>
-    <a class="menu-item active" href="/admin"><span class="i">👥</span>Registered users</a>
+    <button class="menu-item active" data-view="usersView"><span class="i">👥</span>Registered users</button>
+    <button class="menu-item" data-view="camsView"><span class="i">📡</span>Camera database</button>
     <a class="menu-item" href="/app"><span class="i">🗺️</span>Camera map</a>
     <div class="sep"></div>
     <button class="menu-item" id="logout"><span class="i">↩︎</span>Log out</button>
@@ -19,7 +20,7 @@
   </aside>
   <main class="main">
     <div class="mobile-top"><button id="burger" aria-label="Menu">☰</button><b>Admin</b></div>
-    <section class="view active">
+    <section class="view active" id="usersView">
       <div class="page" style="max-width:none">
         <h2>Registered users</h2>
         <p class="sub">Everyone who signed up. Block a user to log them out and stop access.</p>
@@ -46,8 +47,33 @@
         </div>
       </div>
     </section>
+    <section class="view" id="camsView">
+      <div class="page" style="max-width:none">
+        <h2>Camera database</h2>
+        <p class="sub">Our own copy of ALPR cameras from OpenStreetMap, refreshed state by state every <span id="c-hours">24</span> hours. Until every state has loaded once, the map asks OpenStreetMap live.</p>
+        <div class="cards">
+          <div class="card"><div class="l">Cameras total</div><div class="v" id="c-total">–</div></div>
+          <div class="card"><div class="l" style="color:var(--flock)">Flock Safety</div><div class="v" id="c-flock">–</div></div>
+          <div class="card"><div class="l" style="color:var(--genlogs)">GenLogs</div><div class="v" id="c-genlogs">–</div></div>
+          <div class="card"><div class="l" style="color:var(--other)">Other ALPR</div><div class="v" id="c-other">–</div></div>
+          <div class="card"><div class="l">States loaded</div><div class="v" id="c-regions">–</div></div>
+        </div>
+        <div class="toolbar">
+          <span id="c-state" class="muted"></span>
+          <button class="btn sm" id="syncDue">Sync now</button>
+          <button class="btn ghost sm" id="syncAll">Re-sync all states</button>
+          <button class="btn danger sm" id="syncStop" style="display:none">Stop</button>
+        </div>
+        <div class="tablewrap">
+          <table class="t">
+            <thead><tr><th>State</th><th>Status</th><th>Cameras</th><th>Last success</th><th>Last try</th><th>Error</th></tr></thead>
+            <tbody id="regionRows"><tr><td colspan="6" class="empty">Loading…</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
   </main>
 </div>
-<script src="/js/admin.js?v=7"></script>
+<script src="/js/admin.js?v=8"></script>
 </body>
 </html>

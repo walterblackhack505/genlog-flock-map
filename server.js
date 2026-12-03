@@ -15,11 +15,6 @@ const PORT = Number(process.env.PORT || 3000);
 const DB_FILE = process.env.DB_FILE || path.join(__dirname, 'data', 'trucksentry.db');
 const COOKIE_SECURE = process.env.COOKIE_SECURE === 'true';
 const SESSION_DAYS = Number(process.env.SESSION_DAYS || 14);
-const OVERPASS_URLS = (process.env.OVERPASS_URLS ||
-  'https://overpass-api.de/api/interpreter,https://overpass.kumi.systems/api/interpreter,https://overpass.private.coffee/api/interpreter,https://maps.mail.ru/osm/tools/overpass/api/interpreter')
-  .split(',').map(s => s.trim()).filter(Boolean);
-const MAX_BBOX_SPAN = Number(process.env.MAX_BBOX_SPAN || 1.5);     // degrees
-const CACHE_TTL_MS = Number(process.env.CACHE_TTL_MIN || 30) * 60 * 1000;
 const PUBLIC_DIR = path.join(__dirname, 'public');
 
 function loadDotEnv(file) {
@@ -218,95 +213,9 @@ setInterval(() => {
 const clean = (v, max = 120) => String(v ?? '').trim().slice(0, max);
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
-// ---------- cameras (Overpass) ----------
-const cache = new Map(); // key -> { at, data }
-function classify(tags) {
-  const hay = [tags.manufacturer, tags.brand, tags.operator, tags['manufacturer:wikidata'], tags.name]
-    .filter(Boolean).join(' ').toLowerCase();
-  if (/genlog/.test(hay)) return 'genlogs';
-  if (/flock/.test(hay) || tags['manufacturer:wikidata'] === 'Q108485435') return 'flock';
-  return 'other';
-}
-async function fetchCameras(s, w, n, e) {
-  // snap bbox outward to a 0.25° grid so neighbouring requests share cache entries
-  const g = 0.1;
-  const S = Math.floor(s / g) * g, W = Math.floor(w / g) * g, N = Math.ceil(n / g) * g, E = Math.ceil(e / g) * g;
-  const key = [S, W, N, E].map(x => x.toFixed(2)).join(',');
-  const hit = cache.get(key);
-  if (hit && Date.now() - hit.at < CACHE_TTL_MS) return { ...hit.data, cached: true };
-
-  const bbox = `${S},${W},${N},${E}`;
-  const query = `[out:json][timeout:60];
-(
-  nwr["surveillance:type"="ALPR"](${bbox});
-  nwr["man_made"="surveillance"]["manufacturer"~"genlog",i](${bbox});
-  nwr["man_made"="surveillance"]["operator"~"genlog",i](${bbox});
-);
-out center tags;`;
-
-  const errors = [];
-  for (const url of OVERPASS_URLS) {
-    const host = (() => { try { return new URL(url).host; } catch { return url; } })();
-    try {
-      const r = await fetch(url, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
-          'Accept': 'application/json',
-          'User-Agent': 'TruckSentry/1.0 (+https://github.com/walterblackhack505/genlog-flock-map)',
-        },
-        body: new URLSearchParams({ data: query }).toString(),
-        signal: AbortSignal.timeout(55000),
-      });
-      const text = await r.text();
-      let raw = null;
-      if (text.trim().startsWith('{')) { try { raw = JSON.parse(text); } catch {} }
-      if (!r.ok || !raw) throw new Error(`HTTP ${r.status}: ${overpassErrorText(text)}`);
-      if (raw.remark && /error|timed out|rate/i.test(raw.remark) && !(raw.elements || []).length) throw new Error(raw.remark.slice(0, 160));
-      const cameras = normalizeElements(raw.elements || []);
-      const data = { bbox: [S, W, N, E], count: cameras.length, cameras, source: host, fetched_at: new Date().toISOString() };
-      cache.set(key, { at: Date.now(), data });
-      if (cache.size > 300) cache.delete(cache.keys().next().value);
-      return data;
-    } catch (err) {
-      errors.push(`${host}: ${err.message}`);
-      console.warn('[overpass]', host, err.message);
-    }
-  }
-  const e2 = httpError(502, 'Server could not reach the camera database');
-  e2.details = errors;
-  throw e2;
-}
-
-function overpassErrorText(text) {
-  // Overpass returns XML/HTML error pages; pull out the readable part
-  const m = text.match(/<remark>([\s\S]*?)<\/remark>/i) || text.match(/<p><strong[^>]*>Error<\/strong>:([\s\S]*?)<\/p>/i);
-  const t = (m ? m[1] : text).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-  return t.slice(0, 160) || 'empty response';
-}
-
-function normalizeElements(elements) {
-  const seen = new Set();
-  const cameras = [];
-  for (const el of elements) {
-    const id = `${el.type}/${el.id}`;
-    if (seen.has(id)) continue; seen.add(id);
-    const lat = el.lat ?? el.center?.lat, lon = el.lon ?? el.center?.lon;
-    if (lat == null || lon == null) continue;
-    const t = el.tags || {};
-    cameras.push({
-      id, lat, lon,
-      kind: classify(t),
-      manufacturer: t.manufacturer || t.brand || null,
-      operator: t.operator || null,
-      direction: t['camera:direction'] || t.direction || null,
-      mount: t['camera:mount'] || null,
-      zone: t['surveillance:zone'] || null,
-      model: t.model || t['manufacturer:model'] || null,
-    });
-  }
-  return cameras;
-}
+// ---------- cameras (own database synced from OSM) ----------
+const { createCameraStore } = require('./lib/cameras');
+const cameraStore = createCameraStore(db);
 
 // ---------- routes ----------
 const PAGE_ROUTES = {
@@ -363,7 +272,7 @@ async function handleApi(req, res, url) {
 
   if (p === '/api/me' && m === 'GET') return json(res, 200, { user: publicUser(user) });
 
-  if (p === '/api/config' && m === 'GET') return json(res, 200, { cartoKey: (process.env.CARTO_API_KEY || '').trim() || null });
+  if (p === '/api/config' && m === 'GET') return json(res, 200, { cartoKey: (process.env.CARTO_API_KEY || '').trim() || null, maxSpan: cameraStore.maxSpan() });
 
   if (p === '/api/me' && m === 'PUT') {
     const b = await readJson(req);
@@ -387,8 +296,7 @@ async function handleApi(req, res, url) {
     const [s, w, n, e] = String(url.searchParams.get('bbox') || '').split(',').map(Number);
     if ([s, w, n, e].some(v => !Number.isFinite(v)) || s >= n || w >= e || s < -90 || n > 90 || w < -180 || e > 180)
       throw httpError(400, 'Bad bbox');
-    if (n - s > MAX_BBOX_SPAN || e - w > MAX_BBOX_SPAN) throw httpError(422, 'Zoom in to load cameras');
-    return json(res, 200, await fetchCameras(s, w, n, e));
+    return json(res, 200, await cameraStore.camerasInBox(s, w, n, e));
   }
 
   // ---- admin ----
@@ -401,6 +309,15 @@ async function handleApi(req, res, url) {
                               online: q.activeSessions.get().n || 0 });
     }
     if (p === '/api/admin/users' && m === 'GET') return json(res, 200, { users: q.listUsers.all() });
+
+    if (p === '/api/admin/cameras/status' && m === 'GET') return json(res, 200, cameraStore.status());
+    if (p === '/api/admin/cameras/sync' && m === 'POST') {
+      const b = await readJson(req);
+      const started = !cameraStore.status().running;
+      if (started) cameraStore.syncAll(!!b.force).catch(err => console.error('[sync]', err));
+      return json(res, 200, { started, status: cameraStore.status() });
+    }
+    if (p === '/api/admin/cameras/stop' && m === 'POST') { cameraStore.stop(); return json(res, 200, { ok: true }); }
 
     if (p === '/api/admin/users.csv' && m === 'GET') {
       const rows = q.listUsers.all();
@@ -478,4 +395,7 @@ const server = http.createServer(async (req, res) => {
     if (!res.headersSent) json(res, status, { error: status === 500 ? 'Server error' : err.message, ...(err.details ? { details: err.details } : {}) });
   }
 });
-server.listen(PORT, () => console.log(`TruckSentry running on http://localhost:${PORT}`));
+server.listen(PORT, () => {
+  console.log(`TruckSentry running on http://localhost:${PORT}`);
+  cameraStore.startScheduler();
+});

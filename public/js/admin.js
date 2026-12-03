@@ -17,6 +17,46 @@
   $('logout').onclick = async () => { await fetch('/api/logout', { method: 'POST' }); location.href = '/'; };
   $('burger').onclick = () => $('side').classList.toggle('open');
 
+  // ---- views ----
+  document.querySelectorAll('.menu-item[data-view]').forEach(btn => btn.addEventListener('click', () => {
+    document.querySelectorAll('.menu-item[data-view]').forEach(b => b.classList.toggle('active', b === btn));
+    document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === btn.dataset.view));
+    $('side').classList.remove('open');
+    if (btn.dataset.view === 'camsView') loadCams();
+  }));
+
+  // ---- camera database ----
+  const num = (v) => Number(v || 0).toLocaleString();
+  async function loadCams() {
+    const st = await api('/api/admin/cameras/status');
+    $('c-total').textContent = num(st.total);
+    for (const k of ['flock', 'genlogs', 'other']) $('c-' + k).textContent = num(st.kinds[k]);
+    $('c-regions').textContent = `${st.regionsOk}/${st.regionsTotal}`;
+    $('c-hours').textContent = st.syncHours;
+    $('c-state').innerHTML = !st.enabled ? 'Automatic sync is off (SYNC_ENABLED=false)'
+      : st.running ? `<span class="spin"></span>Syncing ${esc(st.current || '')}…`
+      : st.ready ? '✅ Map is using our database' : '⏳ Database is still loading; map uses live OpenStreetMap';
+    $('syncDue').disabled = $('syncAll').disabled = st.running;
+    $('syncStop').style.display = st.running ? '' : 'none';
+    $('regionRows').innerHTML = st.regions.map(r => `<tr>
+      <td><b>${esc(r.region.replace('US-', ''))}</b></td>
+      <td><span class="pill ${r.status === 'ok' ? 'active' : r.status === 'error' ? 'blocked' : 'user'}">${esc(r.status)}</span></td>
+      <td>${num(r.count)}</td><td>${fmt(r.last_ok_at && r.last_ok_at.replace('T', ' ').replace(/\.\d+Z$/, ''))}</td>
+      <td>${fmt(r.last_try_at && r.last_try_at.replace('T', ' ').replace(/\.\d+Z$/, ''))}</td>
+      <td class="muted" style="white-space:normal;max-width:420px;font-size:12px">${esc(r.error || '')}</td></tr>`).join('');
+    clearTimeout(camTimer);
+    if (st.running && $('camsView').classList.contains('active')) camTimer = setTimeout(() => loadCams().catch(() => {}), 5000);
+  }
+  let camTimer = null;
+  async function startSync(force) {
+    if (force && !confirm('Re-download cameras for every state? This takes 10–30 minutes.')) return;
+    await api('/api/admin/cameras/sync', { method: 'POST', body: JSON.stringify({ force }) });
+    setTimeout(() => loadCams().catch(() => {}), 800);
+  }
+  $('syncDue').onclick = () => startSync(false).catch(e => alert(e.message));
+  $('syncAll').onclick = () => startSync(true).catch(e => alert(e.message));
+  $('syncStop').onclick = () => api('/api/admin/cameras/stop', { method: 'POST' }).then(() => setTimeout(loadCams, 800)).catch(e => alert(e.message));
+
   async function load() {
     const [stats, list] = await Promise.all([api('/api/admin/stats'), api('/api/admin/users')]);
     for (const k of ['total', 'today', 'week', 'online', 'blocked']) $('s-' + k).textContent = Number(stats[k] || 0).toLocaleString();
