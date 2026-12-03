@@ -337,6 +337,8 @@ async function handleApi(req, res, url) {
 
   if (p === '/api/me' && m === 'GET') return json(res, 200, { user: publicUser(user) });
 
+  if (p === '/api/config' && m === 'GET') return json(res, 200, { cartoKey: (process.env.CARTO_API_KEY || '').trim() || null });
+
   if (p === '/api/me' && m === 'PUT') {
     const b = await readJson(req);
     const full_name = clean(b.full_name, 80) || user.full_name;

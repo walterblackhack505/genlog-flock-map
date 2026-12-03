@@ -46,17 +46,31 @@
   map.zoomControl.setPosition('bottomright');
   // Base maps. OSM data everywhere; CARTO serves the tiles (tile.openstreetmap.org blocks most third-party apps).
   const OSM_ATTR = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
+  // CARTO needs an API key (CARTO_API_KEY on the server); without one we fall back to keyless Esri tiles.
   const CARTO_ATTR = OSM_ATTR + ' &copy; <a href="https://carto.com/attributions">CARTO</a>';
-  const baseMaps = {
-    'Dark': L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { maxZoom: 20, subdomains: 'abcd', attribution: CARTO_ATTR }),
-    'Streets': L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', { maxZoom: 20, subdomains: 'abcd', attribution: CARTO_ATTR }),
-    'Light': L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', { maxZoom: 20, subdomains: 'abcd', attribution: CARTO_ATTR }),
-  };
-  let baseName = 'Streets';
-  try { const b = localStorage.getItem('ts_base'); if (b && baseMaps[b]) baseName = b; } catch {}
-  baseMaps[baseName].addTo(map);
-  L.control.layers(baseMaps, null, { position: 'bottomleft' }).addTo(map);
-  map.on('baselayerchange', (e) => { try { localStorage.setItem('ts_base', e.name); } catch {} });
+  const ESRI_ATTR = 'Tiles &copy; <a href="https://www.esri.com">Esri</a>';
+  const esri = (svc, attr) => L.tileLayer(`https://server.arcgisonline.com/ArcGIS/rest/services/${svc}/MapServer/tile/{z}/{y}/{x}`, { maxZoom: 19, attribution: attr });
+  function setupBaseMaps(cartoKey) {
+    const baseMaps = {};
+    if (cartoKey) {
+      const k = encodeURIComponent(cartoKey);
+      const carto = (style) => L.tileLayer(`https://basemaps.cartocdn.com/rastertiles/${style}/{z}/{x}/{y}{r}.png?key=${k}`, { maxZoom: 20, attribution: CARTO_ATTR });
+      baseMaps['Streets'] = carto('voyager');
+      baseMaps['Dark'] = carto('dark_all');
+      baseMaps['Light'] = carto('light_all');
+    } else {
+      baseMaps['Streets'] = esri('World_Street_Map', ESRI_ATTR + ', HERE, Garmin, ' + OSM_ATTR);
+      baseMaps['Dark'] = esri('Canvas/World_Dark_Gray_Base', ESRI_ATTR + ', HERE, Garmin');
+      baseMaps['Light'] = esri('Canvas/World_Light_Gray_Base', ESRI_ATTR + ', HERE, Garmin');
+    }
+    baseMaps['Satellite'] = esri('World_Imagery', ESRI_ATTR + ', Maxar, Earthstar Geographics');
+    let baseName = 'Streets';
+    try { const b = localStorage.getItem('ts_base'); if (b && baseMaps[b]) baseName = b; } catch {}
+    baseMaps[baseName].addTo(map);
+    L.control.layers(baseMaps, null, { position: 'bottomleft' }).addTo(map);
+    map.on('baselayerchange', (e) => { try { localStorage.setItem('ts_base', e.name); } catch {} });
+  }
+  api('/api/config').then(c => setupBaseMaps(c.cartoKey)).catch(() => setupBaseMaps(null));
 
   const groups = {};
   for (const k of Object.keys(KINDS)) {

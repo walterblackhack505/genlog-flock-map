@@ -47,7 +47,7 @@ Natijalar serverda 30 daqiqa keshlanadi, shuning uchun Overpass'ga yuk kam tusha
 
 ### Litsenziya va cheklovlar
 - Xaritada OSM attributsiyasi ("© OpenStreetMap contributors") turishi shart: bor.
-- Xarita foni (tile) hozir CARTO basemaps orqali keladi (Streets / Dark / Light, chap pastda tanlanadi). `tile.openstreetmap.org` uchinchi tomon ilovalarini bloklaydi. CARTO bepul tarifi cheklangan va tijoriy foydalanish uchun litsenziya talab qiladi; saytni sotishni boshlaganda MapTiler yoki Stadia Maps kalitiga o.tish kerak (`public/js/app.js` dagi `baseMaps`).
+- Xarita foni: `CARTO_API_KEY` berilsa CARTO (Streets/Dark/Light), berilmasa kalitsiz Esri xaritalari ishlatiladi; Satellite doim Esri. CARTO kalitini https://carto.com/basemaps/apikey/ dan bepul olish mumkin (tijoriy: oyiga 1 mln so'rovgacha bepul). `tile.openstreetmap.org` uchinchi tomon ilovalarini bloklaydi.
 - Ommaviy Overpass serverlari ham cheklangan; katta yuklamada o'z Overpass serveringizni ko'tarish yoki pullik provayder tavsiya etiladi.
 
 ## Fayllar

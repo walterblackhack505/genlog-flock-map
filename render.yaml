@@ -17,3 +17,5 @@ services:
         value: admin
       - key: ADMIN_PASSWORD
         sync: false
+      - key: CARTO_API_KEY
+        sync: false
