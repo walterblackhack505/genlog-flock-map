@@ -110,10 +110,19 @@ const sha256 = s => crypto.createHash('sha256').update(s).digest('hex');
 
 // ---------- seed admin ----------
 (function seedAdmin() {
-  const email = (process.env.ADMIN_EMAIL || 'admin').toLowerCase();
-  if (q.userByEmail.get(email)) return;
+  const email = (process.env.ADMIN_EMAIL || 'admin').trim().toLowerCase();
+  const existing = q.userByEmail.get(email);
+  if (existing) {
+    // Keep the admin account in sync with ADMIN_PASSWORD on every start
+    if (process.env.ADMIN_PASSWORD) {
+      db.prepare(`UPDATE users SET password_hash = ?, role = 'admin', status = 'active' WHERE id = ?`)
+        .run(hashPassword(process.env.ADMIN_PASSWORD.trim()), existing.id);
+      console.log(`Admin account "${email}" synced with ADMIN_PASSWORD`);
+    }
+    return;
+  }
   const generated = !process.env.ADMIN_PASSWORD;
-  const pw = process.env.ADMIN_PASSWORD || crypto.randomBytes(9).toString('base64url');
+  const pw = (process.env.ADMIN_PASSWORD || '').trim() || crypto.randomBytes(9).toString('base64url');
   q.insertUser.run('Administrator', 'TruckSentry', null, null, email, null, hashPassword(pw), 'admin');
   console.log('\n=== Admin account created ===');
   console.log('  email:    ' + email);
