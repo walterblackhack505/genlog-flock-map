@@ -165,7 +165,10 @@
       try {
         const r = await fetch(url, { method: 'POST', body: new URLSearchParams({ data: query }) });
         const text = await r.text();
-        if (!r.ok || !text.trim().startsWith('{')) throw new Error('HTTP ' + r.status + ' ' + text.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120));
+        if (!r.ok || !text.trim().startsWith('{')) {
+          const m = text.match(/<strong[^>]*>Error<\/strong>:([\s\S]*?)<\/p>/i) || text.match(/<remark>([\s\S]*?)<\/remark>/i);
+          throw new Error('HTTP ' + r.status + ' ' + (m ? m[1] : text).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160));
+        }
         const raw = JSON.parse(text);
         const seen = new Set(), cameras = [];
         for (const el of raw.elements || []) {
@@ -180,7 +183,7 @@
       } catch (err) { errs.push('browser→' + new URL(url).host + ': ' + err.message); }
     }
     console.error('[TruckSentry] all camera sources failed', errs);
-    const e2 = new Error('Camera database unreachable. ' + errs.slice(-2).join(' | '));
+    const e2 = new Error('Camera database unreachable. ' + errs.join(' | '));
     throw e2;
   }
 
