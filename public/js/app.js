@@ -1,5 +1,6 @@
 (() => {
   'use strict';
+  window.addEventListener('error', (e) => { const el = document.getElementById('status'); if (el) { el.textContent = '⚠️ Script error: ' + e.message; el.classList.add('warn'); } });
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const KINDS = { flock: 'Flock Safety', genlogs: 'GenLogs', other: 'Other ALPR' };
@@ -74,7 +75,9 @@
 
   const groups = {};
   for (const k of Object.keys(KINDS)) {
-    groups[k] = L.markerClusterGroup({ chunkedLoading: true, maxClusterRadius: 45, disableClusteringAtZoom: 16, showCoverageOnHover: false });
+    groups[k] = typeof L.markerClusterGroup === 'function'
+      ? L.markerClusterGroup({ chunkedLoading: true, maxClusterRadius: 45, disableClusteringAtZoom: 16, showCoverageOnHover: false })
+      : L.featureGroup(); // clustering plugin failed to load: plain layer still works
     groups[k].addTo(map);
   }
   const cams = new Map(); // id -> camera (with .marker)
@@ -121,7 +124,7 @@
       cams.set(c.id, c);
       fresh[c.kind].push(c.marker);
     }
-    for (const k of Object.keys(fresh)) if (fresh[k].length) groups[k].addLayers(fresh[k]);
+    for (const k of Object.keys(fresh)) if (fresh[k].length) { if (groups[k].addLayers) groups[k].addLayers(fresh[k]); else fresh[k].forEach(m => groups[k].addLayer(m)); }
   }
   function inView() {
     const b = map.getBounds();
@@ -234,7 +237,7 @@
     body.querySelectorAll('tr[data-i]').forEach(tr => tr.onclick = () => {
       const c = shown[+tr.dataset.i];
       document.querySelector('.menu-item[data-view="mapView"]').click();
-      setTimeout(() => groups[c.kind].zoomToShowLayer(c.marker, () => c.marker.openPopup()), 80);
+      setTimeout(() => { if (groups[c.kind].zoomToShowLayer) groups[c.kind].zoomToShowLayer(c.marker, () => c.marker.openPopup()); else { map.setView([c.lat, c.lon], 17); c.marker.openPopup(); } }, 80);
     });
   }
   $('listFilter').addEventListener('input', renderList);
