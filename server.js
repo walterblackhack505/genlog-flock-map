@@ -16,9 +16,9 @@ const DB_FILE = process.env.DB_FILE || path.join(__dirname, 'data', 'trucksentry
 const COOKIE_SECURE = process.env.COOKIE_SECURE === 'true';
 const SESSION_DAYS = Number(process.env.SESSION_DAYS || 14);
 const OVERPASS_URLS = (process.env.OVERPASS_URLS ||
-  'https://overpass-api.de/api/interpreter,https://overpass.private.coffee/api/interpreter')
+  'https://overpass-api.de/api/interpreter,https://overpass.kumi.systems/api/interpreter,https://overpass.private.coffee/api/interpreter,https://maps.mail.ru/osm/tools/overpass/api/interpreter')
   .split(',').map(s => s.trim()).filter(Boolean);
-const MAX_BBOX_SPAN = Number(process.env.MAX_BBOX_SPAN || 3);     // degrees
+const MAX_BBOX_SPAN = Number(process.env.MAX_BBOX_SPAN || 1.5);     // degrees
 const CACHE_TTL_MS = Number(process.env.CACHE_TTL_MIN || 30) * 60 * 1000;
 const PUBLIC_DIR = path.join(__dirname, 'public');
 
@@ -229,57 +229,83 @@ function classify(tags) {
 }
 async function fetchCameras(s, w, n, e) {
   // snap bbox outward to a 0.25° grid so neighbouring requests share cache entries
-  const g = 0.25;
+  const g = 0.1;
   const S = Math.floor(s / g) * g, W = Math.floor(w / g) * g, N = Math.ceil(n / g) * g, E = Math.ceil(e / g) * g;
   const key = [S, W, N, E].map(x => x.toFixed(2)).join(',');
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < CACHE_TTL_MS) return { ...hit.data, cached: true };
 
   const bbox = `${S},${W},${N},${E}`;
-  const query = `[out:json][timeout:40];
+  const query = `[out:json][timeout:60];
 (
   nwr["surveillance:type"="ALPR"](${bbox});
-  nwr["man_made"="surveillance"][~"^(manufacturer|brand|operator)$"~"genlog",i](${bbox});
+  nwr["man_made"="surveillance"]["manufacturer"~"genlog",i](${bbox});
+  nwr["man_made"="surveillance"]["operator"~"genlog",i](${bbox});
 );
 out center tags;`;
 
-  let lastErr;
+  const errors = [];
   for (const url of OVERPASS_URLS) {
+    const host = (() => { try { return new URL(url).host; } catch { return url; } })();
     try {
       const r = await fetch(url, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': 'TruckSentry/1.0 (ALPR map for fleets)' },
-        body: 'data=' + encodeURIComponent(query),
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
+          'Accept': 'application/json',
+          'User-Agent': 'TruckSentry/1.0 (+https://github.com/walterblackhack505/genlog-flock-map)',
+        },
+        body: new URLSearchParams({ data: query }).toString(),
         signal: AbortSignal.timeout(55000),
       });
-      if (!r.ok) throw new Error(`Overpass ${r.status}`);
-      const raw = await r.json();
-      const seen = new Set();
-      const cameras = [];
-      for (const el of raw.elements || []) {
-        const id = `${el.type}/${el.id}`;
-        if (seen.has(id)) continue; seen.add(id);
-        const lat = el.lat ?? el.center?.lat, lon = el.lon ?? el.center?.lon;
-        if (lat == null || lon == null) continue;
-        const t = el.tags || {};
-        cameras.push({
-          id, lat, lon,
-          kind: classify(t),
-          manufacturer: t.manufacturer || t.brand || null,
-          operator: t.operator || null,
-          direction: t['camera:direction'] || t.direction || null,
-          mount: t['camera:mount'] || null,
-          zone: t['surveillance:zone'] || null,
-          model: t.model || t['manufacturer:model'] || null,
-        });
-      }
-      const data = { bbox: [S, W, N, E], count: cameras.length, cameras, fetched_at: new Date().toISOString() };
+      const text = await r.text();
+      let raw = null;
+      if (text.trim().startsWith('{')) { try { raw = JSON.parse(text); } catch {} }
+      if (!r.ok || !raw) throw new Error(`HTTP ${r.status}: ${overpassErrorText(text)}`);
+      if (raw.remark && /error|timed out|rate/i.test(raw.remark) && !(raw.elements || []).length) throw new Error(raw.remark.slice(0, 160));
+      const cameras = normalizeElements(raw.elements || []);
+      const data = { bbox: [S, W, N, E], count: cameras.length, cameras, source: host, fetched_at: new Date().toISOString() };
       cache.set(key, { at: Date.now(), data });
       if (cache.size > 300) cache.delete(cache.keys().next().value);
       return data;
-    } catch (err) { lastErr = err; }
+    } catch (err) {
+      errors.push(`${host}: ${err.message}`);
+      console.warn('[overpass]', host, err.message);
+    }
   }
-  throw httpError(502, 'Camera data source is busy, try again in a minute (' + (lastErr?.message || 'error') + ')');
+  const e2 = httpError(502, 'Server could not reach the camera database');
+  e2.details = errors;
+  throw e2;
+}
+
+function overpassErrorText(text) {
+  // Overpass returns XML/HTML error pages; pull out the readable part
+  const m = text.match(/<remark>([\s\S]*?)<\/remark>/i) || text.match(/<p><strong[^>]*>Error<\/strong>:([\s\S]*?)<\/p>/i);
+  const t = (m ? m[1] : text).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  return t.slice(0, 160) || 'empty response';
+}
+
+function normalizeElements(elements) {
+  const seen = new Set();
+  const cameras = [];
+  for (const el of elements) {
+    const id = `${el.type}/${el.id}`;
+    if (seen.has(id)) continue; seen.add(id);
+    const lat = el.lat ?? el.center?.lat, lon = el.lon ?? el.center?.lon;
+    if (lat == null || lon == null) continue;
+    const t = el.tags || {};
+    cameras.push({
+      id, lat, lon,
+      kind: classify(t),
+      manufacturer: t.manufacturer || t.brand || null,
+      operator: t.operator || null,
+      direction: t['camera:direction'] || t.direction || null,
+      mount: t['camera:mount'] || null,
+      zone: t['surveillance:zone'] || null,
+      model: t.model || t['manufacturer:model'] || null,
+    });
+  }
+  return cameras;
 }
 
 // ---------- routes ----------
@@ -449,7 +475,7 @@ const server = http.createServer(async (req, res) => {
   } catch (err) {
     const status = err.status || 500;
     if (status === 500) console.error(err);
-    if (!res.headersSent) json(res, status, { error: status === 500 ? 'Server error' : err.message });
+    if (!res.headersSent) json(res, status, { error: status === 500 ? 'Server error' : err.message, ...(err.details ? { details: err.details } : {}) });
   }
 });
 server.listen(PORT, () => console.log(`TruckSentry running on http://localhost:${PORT}`));

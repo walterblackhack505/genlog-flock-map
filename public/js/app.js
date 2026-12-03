@@ -11,13 +11,13 @@
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const KINDS = { flock: 'Flock Safety', genlogs: 'GenLogs', other: 'Other ALPR' };
-  const MAX_SPAN = 3;
+  const MAX_SPAN = 1.5;
 
   async function api(url, opts = {}) {
     const r = await fetch(url, { headers: { 'Content-Type': 'application/json' }, ...opts });
     if (r.status === 401) { location.href = '/login'; throw new Error('Logged out'); }
     const data = await r.json().catch(() => ({}));
-    if (!r.ok) { const e = new Error(data.error || 'Request failed'); e.status = r.status; throw e; }
+    if (!r.ok) { const e = new Error(data.error || 'Request failed'); e.status = r.status; e.details = data.details; throw e; }
     return data;
   }
 
@@ -149,6 +149,41 @@
   const status = $('status');
   function setStatus(html, warn) { status.innerHTML = html; status.classList.toggle('warn', !!warn); }
 
+  // Fallback: ask Overpass straight from the user's browser (different IP than the server)
+  const BROWSER_OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+  function classify(t) {
+    const hay = [t.manufacturer, t.brand, t.operator, t['manufacturer:wikidata'], t.name].filter(Boolean).join(' ').toLowerCase();
+    if (/genlog/.test(hay)) return 'genlogs';
+    if (/flock/.test(hay) || t['manufacturer:wikidata'] === 'Q108485435') return 'flock';
+    return 'other';
+  }
+  async function browserOverpass(s, w, n, e, serverErrors) {
+    const bbox = [s, w, n, e].map(v => v.toFixed(4)).join(',');
+    const query = `[out:json][timeout:60];(nwr["surveillance:type"="ALPR"](${bbox});nwr["man_made"="surveillance"]["manufacturer"~"genlog",i](${bbox});nwr["man_made"="surveillance"]["operator"~"genlog",i](${bbox}););out center tags;`;
+    const errs = [...(serverErrors || []).map(x => 'server→' + x)];
+    for (const url of BROWSER_OVERPASS) {
+      try {
+        const r = await fetch(url, { method: 'POST', body: new URLSearchParams({ data: query }) });
+        const text = await r.text();
+        if (!r.ok || !text.trim().startsWith('{')) throw new Error('HTTP ' + r.status + ' ' + text.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120));
+        const raw = JSON.parse(text);
+        const seen = new Set(), cameras = [];
+        for (const el of raw.elements || []) {
+          const id = el.type + '/' + el.id; if (seen.has(id)) continue; seen.add(id);
+          const lat = el.lat ?? el.center?.lat, lon = el.lon ?? el.center?.lon; if (lat == null) continue;
+          const t = el.tags || {};
+          cameras.push({ id, lat, lon, kind: classify(t), manufacturer: t.manufacturer || t.brand || null, operator: t.operator || null,
+            direction: t['camera:direction'] || t.direction || null, mount: t['camera:mount'] || null, zone: t['surveillance:zone'] || null,
+            model: t.model || t['manufacturer:model'] || null });
+        }
+        return { cameras };
+      } catch (err) { errs.push('browser→' + new URL(url).host + ': ' + err.message); }
+    }
+    console.error('[TruckSentry] all camera sources failed', errs);
+    const e2 = new Error('Camera database unreachable. ' + errs.slice(-2).join(' | '));
+    throw e2;
+  }
+
   let timer = null, reqId = 0;
   async function load() {
     const b = map.getBounds();
@@ -165,7 +200,16 @@
     const my = ++reqId;
     setStatus('<span class="spin"></span>Loading cameras…');
     try {
-      const data = await api(`/api/cameras?bbox=${[s, w, n, e].map(v => v.toFixed(4)).join(',')}`);
+      let data;
+      try {
+        data = await api(`/api/cameras?bbox=${[s, w, n, e].map(v => v.toFixed(4)).join(',')}`);
+      } catch (err) {
+        if (err.status !== 502) throw err;
+        console.warn('[TruckSentry] server could not load cameras, trying from the browser', err.details);
+        if (my !== reqId) return;
+        setStatus('<span class="spin"></span>Loading cameras (direct)…');
+        data = await browserOverpass(s, w, n, e, err.details);
+      }
       if (my !== reqId) return;
       addCameras(data.cameras);
       const c = updateCounts(); const total = c.flock + c.genlogs + c.other;
