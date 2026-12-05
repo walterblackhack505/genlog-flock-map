@@ -6,21 +6,22 @@
 <title>Map — TruckSentry</title>
 <link rel="icon" href="/img/logo.svg">
 <link rel="stylesheet" crossorigin="anonymous" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
-<link rel="stylesheet" crossorigin="anonymous" href="https://cdn.jsdelivr.net/npm/leaflet.markercluster@1.5.3/dist/MarkerCluster.css">
-<link rel="stylesheet" crossorigin="anonymous" href="https://cdn.jsdelivr.net/npm/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css">
-<link rel="stylesheet" href="/css/style.css?v=12">
+<link rel="stylesheet" href="/css/style.css?v=13">
 </head>
 <body>
 <div class="shell">
   <aside class="side" id="side">
-    <a class="logo" href="/app"><span class="mark"><img src="/img/logo.svg" width="20" height="20" alt=""></span><span>Truck<b>Sentry</b></span></a>
-    <button class="menu-item active" data-view="mapView"><span class="i">🗺️</span>Camera map</button>
-    <button class="menu-item" data-view="listView"><span class="i">📋</span>Cameras in view</button>
-    <button class="menu-item" data-view="accountView"><span class="i">👤</span>My account</button>
-    <button class="menu-item" data-view="helpView"><span class="i">❔</span>Help</button>
-    <a class="menu-item" href="/admin" id="adminLink" style="display:none"><span class="i">🛡️</span>Admin panel</a>
+    <div class="side-top">
+      <a class="logo" href="/app"><span class="mark"><img src="/img/logo.svg" width="20" height="20" alt=""></span><span class="t">Truck<b>Sentry</b></span></a>
+      <button class="collapse" id="collapse" title="Collapse menu" aria-label="Collapse menu">«</button>
+    </div>
+    <button class="menu-item active" data-view="mapView" title="Camera map"><span class="i">🗺️</span><span class="t">Camera map</span></button>
+    <button class="menu-item" data-view="listView" title="Cameras in view"><span class="i">📋</span><span class="t">Cameras in view</span></button>
+    <button class="menu-item" data-view="accountView" title="My account"><span class="i">👤</span><span class="t">My account</span></button>
+    <button class="menu-item" data-view="helpView" title="Help"><span class="i">❔</span><span class="t">Help</span></button>
+    <a class="menu-item" href="/admin" id="adminLink" style="display:none" title="Admin panel"><span class="i">🛡️</span><span class="t">Admin panel</span></a>
     <div class="sep"></div>
-    <button class="menu-item" id="logout"><span class="i">↩︎</span>Log out</button>
+    <button class="menu-item" id="logout" title="Log out"><span class="i">↩︎</span><span class="t">Log out</span></button>
     <div class="me"><div class="n" id="meName">…</div><div class="c" id="meCompany"></div></div>
   </aside>
 
@@ -30,19 +31,31 @@
     <!-- MAP -->
     <section class="view active" id="mapView">
       <div id="map"></div>
-      <form class="ov search" id="searchForm">
-        <input class="input" id="searchInput" placeholder="Search city, address or truck stop…" autocomplete="off">
-        <button class="btn sm" type="submit">Search</button>
-      </form>
-      <div class="ov search-results" id="searchResults"></div>
-      <div class="ov locate"><button id="locateBtn" title="Show my location">📍 My location</button></div>
-      <div class="ov layers">
-        <h4>Camera layers</h4>
-        <label class="layer"><span><input type="checkbox" data-kind="flock" checked><i class="sw" style="background:var(--flock)"></i>Flock Safety</span><span class="cnt" id="c-flock">0</span></label>
-        <label class="layer"><span><input type="checkbox" data-kind="genlogs" checked><i class="sw" style="background:var(--genlogs)"></i>GenLogs</span><span class="cnt" id="c-genlogs">0</span></label>
-        <label class="layer"><span><input type="checkbox" data-kind="other" checked><i class="sw" style="background:var(--other)"></i>Other ALPR</span><span class="cnt" id="c-other">0</span></label>
+
+      <div class="ov panel">
+        <div class="eyebrow">Cameras mapped nationwide</div>
+        <div class="big" id="totalCount">—</div>
+        <div class="note" id="status">Loading…</div>
+        <form class="psearch" id="searchForm">
+          <input id="searchInput" placeholder="Search a city, ZIP or address" autocomplete="off">
+          <button type="submit" aria-label="Search">⌕</button>
+        </form>
+        <div class="search-results" id="searchResults"></div>
+        <div class="kinds">
+          <div class="kind-row" data-kind="flock"><i style="background:#6d8dff"></i><span>Flock Safety</span><b id="c-flock">0</b></div>
+          <div class="kind-row" data-kind="other"><i style="background:#d48cff"></i><span>Other ALPR</span><b id="c-other">0</b></div>
+          <div class="kind-row" data-kind="genlogs"><i style="background:#fbbf24"></i><span>GenLogs</span><b id="c-genlogs">0</b></div>
+        </div>
+        <div class="inview"><span>In view</span><b id="inView">0</b></div>
       </div>
-      <div class="ov status" id="status">Move the map to load cameras</div>
+
+      <div class="ov mapctl">
+        <button id="zoomIn" title="Zoom in">+</button>
+        <button id="zoomOut" title="Zoom out">−</button>
+        <button id="locateBtn" title="My location">◎</button>
+        <button id="homeBtn" title="Whole US">⤢</button>
+      </div>
+      <div class="ov baseswitch" id="baseSwitch"></div>
     </section>
 
     <!-- LIST -->
@@ -112,7 +125,6 @@
 </div>
 
 <script crossorigin="anonymous" src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
-<script crossorigin="anonymous" src="https://cdn.jsdelivr.net/npm/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
-<script src="/js/app.js?v=12"></script>
+<script src="/js/app.js?v=13"></script>
 </body>
 </html>
