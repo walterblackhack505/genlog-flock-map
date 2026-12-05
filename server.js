@@ -272,7 +272,7 @@ async function handleApi(req, res, url) {
 
   if (p === '/api/me' && m === 'GET') return json(res, 200, { user: publicUser(user) });
 
-  if (p === '/api/config' && m === 'GET') return json(res, 200, { cartoKey: (process.env.CARTO_API_KEY || '').trim() || null, maxSpan: cameraStore.maxSpan() });
+  if (p === '/api/config' && m === 'GET') return json(res, 200, { cartoKey: (process.env.CARTO_API_KEY || '').trim() || null, maxSpan: cameraStore.maxSpan(), ready: cameraStore.isReady() });
 
   if (p === '/api/me' && m === 'PUT') {
     const b = await readJson(req);
@@ -289,6 +289,16 @@ async function handleApi(req, res, url) {
     if (String(b.next || '').length < 8) throw httpError(400, 'New password must be at least 8 characters');
     q.setPassword.run(hashPassword(String(b.next)), user.id);
     return json(res, 200, { ok: true });
+  }
+
+  if (p === '/api/cameras/all' && m === 'GET') {
+    if (!cameraStore.isReady()) throw httpError(409, 'Camera database is still loading');
+    const snap = cameraStore.allSnapshot();
+    const base = { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'private, no-cache', ETag: snap.etag, Vary: 'Accept-Encoding' };
+    if (req.headers['if-none-match'] === snap.etag) { res.writeHead(304, base); return res.end(); }
+    const gz = /\bgzip\b/.test(req.headers['accept-encoding'] || '');
+    res.writeHead(200, { ...base, ...(gz ? { 'Content-Encoding': 'gzip' } : {}) });
+    return res.end(gz ? snap.gzip : snap.raw);
   }
 
   if (p === '/api/cameras' && m === 'GET') {

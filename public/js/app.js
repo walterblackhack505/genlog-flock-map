@@ -78,12 +78,12 @@
     L.control.layers(baseMaps, null, { position: 'bottomleft' }).addTo(map);
     map.on('baselayerchange', (e) => { try { localStorage.setItem('ts_base', e.name); } catch {} });
   }
-  api('/api/config').then(c => { if (c.maxSpan) { MAX_SPAN = c.maxSpan; load(); } setupBaseMaps(c.cartoKey); }, () => setupBaseMaps(null)).catch(err => showError('basemap', err));
+  api('/api/config').then(c => { setupBaseMaps(c.cartoKey); if (c.maxSpan) MAX_SPAN = c.maxSpan; if (c.ready) loadAll(); else load(); }, () => { setupBaseMaps(null); load(); }).catch(err => showError('basemap', err));
 
   const groups = {};
   for (const k of Object.keys(KINDS)) {
     groups[k] = typeof L.markerClusterGroup === 'function'
-      ? L.markerClusterGroup({ chunkedLoading: true, maxClusterRadius: 45, disableClusteringAtZoom: 16, showCoverageOnHover: false })
+      ? L.markerClusterGroup({ chunkedLoading: true, chunkInterval: 150, chunkDelay: 30, maxClusterRadius: 50, disableClusteringAtZoom: 15, showCoverageOnHover: false, chunkProgress: (done, total) => { if (allMode && done === total) load(); } })
       : L.featureGroup(); // clustering plugin failed to load: plain layer still works
     groups[k].addTo(map);
   }
@@ -187,8 +187,36 @@
     throw e2;
   }
 
+  // Whole US at once from our own database
+  let allMode = false;
+  async function loadAll() {
+    allMode = true;
+    setStatus('<span class="spin"></span>Loading all cameras…');
+    try {
+      const r = await fetch('/api/cameras/all');
+      if (r.status === 401) { location.href = '/login'; return; }
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const d = await r.json();
+      const S = d.strings, K = d.kinds;
+      const list = d.rows.map(x => ({
+        id: (x[0][0] === 'n' ? 'node/' : x[0][0] === 'w' ? 'way/' : 'relation/') + x[0].slice(1),
+        lat: x[1], lon: x[2], kind: K[x[3]] || 'other',
+        direction: S[x[4]] || null, manufacturer: S[x[5]] || null, operator: S[x[6]] || null,
+        mount: S[x[7]] || null, zone: S[x[8]] || null, model: S[x[9]] || null,
+      }));
+      setStatus(`<span class="spin"></span>Drawing ${list.length.toLocaleString()} cameras…`);
+      addCameras(list);
+      setTimeout(() => load(), 300);
+    } catch (err) {
+      allMode = false;
+      setStatus('⚠️ Could not load all cameras (' + esc(err.message) + '), loading by area', true);
+      load();
+    }
+  }
+
   let timer = null, reqId = 0;
   async function load() {
+    if (allMode) { const c = updateCounts(); setStatus(`${(c.flock + c.genlogs + c.other).toLocaleString()} cameras in view · ${cams.size.toLocaleString()} total`); return; }
     const b = map.getBounds();
     const s = Math.max(-90, b.getSouth()), n = Math.min(90, b.getNorth());
     let w = b.getWest(), e = b.getEast();
@@ -229,7 +257,6 @@
     updateCounts();
     clearTimeout(timer); timer = setTimeout(safe('load', load), 450);
   }));
-  safe('load', load)();
 
   // ---------- search (Nominatim) ----------
   const results = $('searchResults');

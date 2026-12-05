@@ -28,7 +28,7 @@ Ma'lumotlar bazasi: `data/trucksentry.db` (SQLite, Node ichida o'rnatilgan). Shu
 Server OpenStreetMap'dagi ALPR kameralarni **AQShning har bir shtati bo'yicha** Overpass API orqali yuklab, o'z SQLite bazasiga (`cameras` jadvali) saqlaydi:
 - birinchi ishga tushishda boshlanadi, keyin har 24 soatda yangilanadi (`SYNC_INTERVAL_HOURS`)
 - OSM'dan o'chirilgan kamera bazadan ham o'chadi; Overpass xato bersa, eski ma'lumot saqlanib qoladi
-- barcha shtatlar bir marta yuklanmaguncha xarita OSM'ga jonli so'rov yuboradi, keyin faqat bazadan o'qiydi (tez, Overpass'ga bog'liq emas)
+- barcha shtatlar bir marta yuklangach, saytga kirganda **butun AQSh kameralari bir martada** yuklanadi (siqilgan, ~2 MB / 150 ming kamera); undan oldin xarita hudud bo.yicha OSM.ga jonli so.rov yuboradi
 - Admin panel → **Camera database**: kameralar soni, har bir shtat holati, **Sync now** / **Re-sync all states**
 
 Turlari: `manufacturer/brand/operator` da "Flock" → Flock, "GenLogs" → GenLogs, qolgani → Other ALPR.
