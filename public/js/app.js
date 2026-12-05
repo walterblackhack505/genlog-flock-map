@@ -12,6 +12,7 @@
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const KINDS = { flock: 'Flock Safety', genlogs: 'GenLogs', other: 'Other ALPR' };
   let MAX_SPAN = 1.5;
+  let allMode = false; // true once every camera is loaded from our database
 
   async function api(url, opts = {}) {
     const r = await fetch(url, { headers: { 'Content-Type': 'application/json' }, ...opts });
@@ -54,6 +55,7 @@
   map.zoomControl.setPosition('bottomright');
   // Base maps. OSM data everywhere; CARTO serves the tiles (tile.openstreetmap.org blocks most third-party apps).
   const OSM_ATTR = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
+  map.attributionControl.addAttribution('Cameras: <a href="https://www.openstreetmap.org/copyright">OSM</a> (ODbL), <a href="https://www.findingflock.com/data" target="_blank" rel="noopener">Finding Flock</a>');
   // CARTO needs an API key (CARTO_API_KEY on the server); without one we fall back to keyless Esri tiles.
   const CARTO_ATTR = OSM_ATTR + ' &copy; <a href="https://carto.com/attributions">CARTO</a>';
   const ESRI_ATTR = 'Tiles &copy; <a href="https://www.esri.com">Esri</a>';
@@ -111,15 +113,16 @@
     return L.divIcon({ className: '', html: `<div class="cam k-${c.kind}">${cones}<span class="d"></span></div>`, iconSize: [22, 22], iconAnchor: [11, 11], popupAnchor: [0, -8] });
   }
   function popup(c) {
-    const [type, id] = c.id.split('/');
+    const osmRef = (c.id.match(/(node|way|relation)\/\d+$/) || [])[0];
     const rows = [
       ['Vendor', c.manufacturer ? esc(c.manufacturer) : '<span class="muted">unknown</span>', true],
       ['Operator', c.operator], ['Model', c.model], ['Facing', c.direction ? esc(c.direction) + (/^\d/.test(c.direction) ? '°' : '') : null, true],
       ['Mount', c.mount], ['Zone', c.zone], ['Location', `${c.lat.toFixed(5)}, ${c.lon.toFixed(5)}`],
+      ['Source', c.id.startsWith('ff:') ? 'OpenStreetMap via Finding Flock' : 'OpenStreetMap'],
     ].filter(r => r[1]).map(r => `<tr><td>${r[0]}</td><td>${r[2] ? r[1] : esc(r[1])}</td></tr>`).join('');
     return `<h4 style="color:var(--${c.kind})">${KINDS[c.kind]} camera</h4><table>${rows}</table>
       <div style="margin-top:8px;display:flex;gap:12px">
-        <a href="https://www.openstreetmap.org/${type}/${id}" target="_blank" rel="noopener">Open in OSM</a>
+        ${osmRef ? `<a href="https://www.openstreetmap.org/${osmRef}" target="_blank" rel="noopener">Open in OSM</a>` : ''}
         <a href="https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${c.lat},${c.lon}" target="_blank" rel="noopener">Street View</a>
       </div>`;
   }
@@ -188,7 +191,6 @@
   }
 
   // Whole US at once from our own database
-  let allMode = false;
   async function loadAll() {
     allMode = true;
     setStatus('<span class="spin"></span>Loading all cameras…');
@@ -199,7 +201,7 @@
       const d = await r.json();
       const S = d.strings, K = d.kinds;
       const list = d.rows.map(x => ({
-        id: (x[0][0] === 'n' ? 'node/' : x[0][0] === 'w' ? 'way/' : 'relation/') + x[0].slice(1),
+        id: x[0].startsWith('ff:') ? x[0] : (x[0][0] === 'n' ? 'node/' : x[0][0] === 'w' ? 'way/' : 'relation/') + x[0].slice(1),
         lat: x[1], lon: x[2], kind: K[x[3]] || 'other',
         direction: S[x[4]] || null, manufacturer: S[x[5]] || null, operator: S[x[6]] || null,
         mount: S[x[7]] || null, zone: S[x[8]] || null, model: S[x[9]] || null,
@@ -310,12 +312,12 @@
     if (!rows.length) { body.innerHTML = '<tr><td colspan="6" class="empty">No cameras in the current map area. Go to the map, zoom in and wait for cameras to load.</td></tr>'; return; }
     const shown = rows.slice(0, 1000);
     body.innerHTML = shown.map((c, i) => {
-      const [type, id] = c.id.split('/');
+      const osmRef = (c.id.match(/(node|way|relation)\/\d+$/) || [])[0];
       return `<tr data-i="${i}" style="cursor:pointer">
         <td><i class="sw" style="background:var(--${c.kind})"></i>${KINDS[c.kind]}</td>
         <td>${esc(c.manufacturer || '—')}</td><td>${esc(c.operator || '—')}</td><td>${esc(c.direction || '—')}</td>
         <td class="muted">${c.lat.toFixed(5)}, ${c.lon.toFixed(5)}</td>
-        <td><a href="https://www.openstreetmap.org/${type}/${id}" target="_blank" rel="noopener" onclick="event.stopPropagation()">view</a></td></tr>`;
+        <td>${osmRef ? `<a href="https://www.openstreetmap.org/${osmRef}" target="_blank" rel="noopener" onclick="event.stopPropagation()">view</a>` : '—'}</td></tr>`;
     }).join('') + (rows.length > 1000 ? `<tr><td colspan="6" class="muted">Showing 1,000 of ${rows.length.toLocaleString()} — zoom in or filter to narrow down.</td></tr>` : '');
     body.querySelectorAll('tr[data-i]').forEach(tr => tr.onclick = () => {
       const c = shown[+tr.dataset.i];
@@ -328,7 +330,7 @@
     const rows = currentRows();
     const q = v => { const s = String(v ?? ''); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
     const csv = ['type,vendor,operator,direction,lat,lon,osm_url',
-      ...rows.map(c => [KINDS[c.kind], c.manufacturer, c.operator, c.direction, c.lat, c.lon, 'https://www.openstreetmap.org/' + c.id].map(q).join(','))].join('\n');
+      ...rows.map(c => [KINDS[c.kind], c.manufacturer, c.operator, c.direction, c.lat, c.lon, (c.id.match(/(node|way|relation)\/\d+$/) ? 'https://www.openstreetmap.org/' + c.id.match(/(node|way|relation)\/\d+$/)[0] : '')].map(q).join(','))].join('\n');
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
     a.download = 'trucksentry-cameras.csv'; a.click();

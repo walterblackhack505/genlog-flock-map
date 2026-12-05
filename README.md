@@ -25,6 +25,12 @@ Birinchi ishga tushganda `.env` dagi email/parol bilan admin akkaunt yaratiladi.
 Ma'lumotlar bazasi: `data/trucksentry.db` (SQLite, Node ichida o'rnatilgan). Shu faylni zaxiralab turing.
 
 ## Kameralar qayerdan keladi (o'z bazamiz)
+**1-manba, tezkor: Finding Flock snapshot.** https://www.findingflock.com/data sahifasidagi PMTiles fayl (butun AQSh, ~148 ming kamera, OpenStreetMap ma'lumoti, ODbL) har 6 soatda yuklab olinadi. Server ishga tushgach ~1 daqiqada xarita to'liq bo'ladi. O'chirish: `FINDINGFLOCK_ENABLED=false`.
+
+**2-manba, batafsil: OSM shtatlar bo'yicha** (pastda). Bir xil joydagi kamera ikkala manbada bo'lsa, OSM'dagisi (to'liq teglar bilan) ko'rsatiladi.
+
+Litsenziya: kamera joylashuvlari © OpenStreetMap contributors, ODbL 1.0. Xaritada atributsiya bor; bazamizni tashqariga tarqatsak, u ham ODbL ostida bo'lishi kerak.
+
 Server OpenStreetMap'dagi ALPR kameralarni **AQShning har bir shtati bo'yicha** Overpass API orqali yuklab, o'z SQLite bazasiga (`cameras` jadvali) saqlaydi:
 - birinchi ishga tushishda boshlanadi, keyin har 24 soatda yangilanadi (`SYNC_INTERVAL_HOURS`)
 - OSM'dan o'chirilgan kamera bazadan ham o'chadi; Overpass xato bersa, eski ma'lumot saqlanib qoladi

@@ -36,6 +36,14 @@
     $('c-state').innerHTML = !st.enabled ? 'Automatic sync is off (SYNC_ENABLED=false)'
       : st.running ? `<span class="spin"></span>Syncing ${esc(st.current || '')}…`
       : st.ready ? '✅ Map is using our database' : '⏳ Database is still loading; map uses live OpenStreetMap';
+    const ff = st.findingflock || {};
+    $('ff-state').innerHTML = !ff.enabled ? 'Disabled (FINDINGFLOCK_ENABLED=false)'
+      : ff.running ? '<span class="spin"></span>Downloading and importing…'
+      : (ff.lastOk ? `✅ ${num(ff.count)} cameras · imported ${fmt(ff.lastOk.replace('T', ' ').replace(/\.\d+Z$/, ''))}` : 'Not imported yet')
+        + (ff.info ? ` · ${ff.info.mb} MB, zoom ${ff.info.maxZoom}, ${num(ff.info.tiles)} tiles` : '')
+        + (ff.info && ff.info.props && ff.info.props.length ? `<br><span style="font-size:12px">Fields: ${esc(ff.info.props.join(', '))}</span>` : '')
+        + (ff.error ? `<br><span style="color:#fca5a5">Last error: ${esc(ff.error)}</span>` : '');
+    $('ffImport').disabled = !!ff.running;
     $('syncDue').disabled = $('syncAll').disabled = st.running;
     $('syncStop').style.display = st.running ? '' : 'none';
     $('regionRows').innerHTML = st.regions.map(r => `<tr>
@@ -45,7 +53,7 @@
       <td>${fmt(r.last_try_at && r.last_try_at.replace('T', ' ').replace(/\.\d+Z$/, ''))}</td>
       <td class="muted" style="white-space:normal;max-width:420px;font-size:12px">${esc(r.error || '')}</td></tr>`).join('');
     clearTimeout(camTimer);
-    if (st.running && $('camsView').classList.contains('active')) camTimer = setTimeout(() => loadCams().catch(() => {}), 5000);
+    if ((st.running || (st.findingflock && st.findingflock.running)) && $('camsView').classList.contains('active')) camTimer = setTimeout(() => loadCams().catch(() => {}), 5000);
   }
   let camTimer = null;
   async function startSync(force) {
@@ -54,6 +62,7 @@
     setTimeout(() => loadCams().catch(() => {}), 800);
   }
   $('syncDue').onclick = () => startSync(false).catch(e => alert(e.message));
+  $('ffImport').onclick = () => api('/api/admin/cameras/import-ff', { method: 'POST' }).then(() => setTimeout(() => loadCams().catch(() => {}), 800)).catch(e => alert(e.message));
   $('syncAll').onclick = () => startSync(true).catch(e => alert(e.message));
   $('syncStop').onclick = () => api('/api/admin/cameras/stop', { method: 'POST' }).then(() => setTimeout(loadCams, 800)).catch(e => alert(e.message));
 

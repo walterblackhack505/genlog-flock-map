@@ -327,6 +327,10 @@ async function handleApi(req, res, url) {
       if (started) cameraStore.syncAll(!!b.force).catch(err => console.error('[sync]', err));
       return json(res, 200, { started, status: cameraStore.status() });
     }
+    if (p === '/api/admin/cameras/import-ff' && m === 'POST') {
+      cameraStore.importFindingFlock().catch(err => console.error('[findingflock]', err));
+      return json(res, 200, { started: true });
+    }
     if (p === '/api/admin/cameras/stop' && m === 'POST') { cameraStore.stop(); return json(res, 200, { ok: true }); }
 
     if (p === '/api/admin/users.csv' && m === 'GET') {
