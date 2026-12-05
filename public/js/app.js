@@ -16,6 +16,7 @@
   const COLORS = { flock: '#6d8dff', genlogs: '#fbbf24', other: '#d48cff' };
   let MAX_SPAN = 1.5;
   let allMode = false; // true once every camera is loaded from our database
+  let routeSet = null, routeCams = []; // cameras on the current route
 
   async function api(url, opts = {}) {
     const r = await fetch(url, { headers: { 'Content-Type': 'application/json' }, ...opts });
@@ -58,6 +59,7 @@
   let start = { lat: 38.5, lng: -96.5, z: 5 };
   try { const s = JSON.parse(localStorage.getItem('ts_view') || 'null'); if (s && Number.isFinite(s.lat)) start = s; } catch {}
   const map = L.map('map', { zoomControl: false, worldCopyJump: true, minZoom: 3, maxZoom: 20 }).setView([start.lat, start.lng], start.z);
+  map.createPane('routePane'); map.getPane('routePane').style.zIndex = 390; // under the camera dots
   const OSM_ATTR = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
   map.attributionControl.setPrefix('<a href="https://leafletjs.com">Leaflet</a>');
   map.attributionControl.addAttribution('Cameras: ' + OSM_ATTR + ' (ODbL) via <a href="https://www.findingflock.com/data" target="_blank" rel="noopener">Finding Flock</a>');
@@ -131,7 +133,7 @@
       const hx = [], hy = [], hc = [];
       for (const kind of KIND_LIST) {
         ctx.fillStyle = COLORS[kind];
-        ctx.globalAlpha = z <= 6 ? 0.75 : 0.95;
+        ctx.globalAlpha = routeSet ? 0.16 : (z <= 6 ? 0.75 : 0.95);
         ctx.beginPath();
         for (let i = 0; i < pts.length; i++) {
           const p = pts[i];
@@ -153,7 +155,18 @@
         if (z >= 11) { ctx.globalAlpha = 0.9; ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = 1.2; ctx.stroke(); }
       }
       ctx.globalAlpha = 1;
-      this._hit = { hx, hy, hc, r };
+      if (routeSet) { // cameras on the planned route: bigger, ringed, on top
+        const rr = Math.max(r + 1.5, 4);
+        for (const p of routeCams) {
+          if (!enabled[p.kind] || p.lat < S || p.lat > N || p.lon < W || p.lon > E) continue;
+          const sp = m.latLngToContainerPoint([p.lat, p.lon]);
+          ctx.beginPath(); ctx.arc(sp.x, sp.y, rr, 0, Math.PI * 2);
+          ctx.fillStyle = COLORS[p.kind]; ctx.fill();
+          ctx.lineWidth = 2; ctx.strokeStyle = '#fff'; ctx.stroke();
+          hx.push(sp.x); hy.push(sp.y); hc.push(p);
+        }
+      }
+      this._hit = { hx, hy, hc, r: routeSet ? Math.max(r, 4) : r };
       onDrawn(counts);
     },
     nearest(pt) {
@@ -399,6 +412,94 @@
     a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
     a.download = 'trucksentry-cameras.csv'; a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+
+  // ---------- panel tabs ----------
+  document.querySelectorAll('.ptabs button').forEach(b => b.onclick = () => {
+    document.querySelectorAll('.ptabs button').forEach(x => x.classList.toggle('on', x === b));
+    $('tab-overview').hidden = b.dataset.tab !== 'overview';
+    $('tab-route').hidden = b.dataset.tab !== 'route';
+  });
+
+  // ---------- route check ----------
+  const routeLayers = [];
+  let myPos = null;
+  const rMsg = (html, warn) => { $('routeMsg').innerHTML = html; $('routeMsg').classList.toggle('warn', !!warn); };
+  async function geocode(text) {
+    const t = text.trim();
+    if (!t) throw new Error('Enter both From and To');
+    if (/^my location$/i.test(t) && myPos) return { lat: myPos[0], lon: myPos[1], name: 'My location' };
+    const m = t.match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);
+    if (m) return { lat: +m[1], lon: +m[2], name: t };
+    const r = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=us&q=${encodeURIComponent(t)}`, { headers: { 'Accept-Language': 'en' } });
+    const list = await r.json().catch(() => []);
+    if (!list.length) throw new Error(`Could not find "${esc(t)}"`);
+    return { lat: +list[0].lat, lon: +list[0].lon, name: list[0].display_name };
+  }
+  $('rMe').onclick = () => {
+    if (!navigator.geolocation) return rMsg('Location is not available in this browser', true);
+    rMsg('<span class="spin"></span>Finding your location…');
+    navigator.geolocation.getCurrentPosition(p => { myPos = [p.coords.latitude, p.coords.longitude]; $('rFrom').value = 'My location'; rMsg(''); },
+      () => rMsg('Could not get your location', true), { enableHighAccuracy: true, timeout: 10000 });
+  };
+  $('rSwap').onclick = () => { const a = $('rFrom').value; $('rFrom').value = $('rTo').value; $('rTo').value = a; };
+  function clearRoute() {
+    routeLayers.splice(0).forEach(l => map.removeLayer(l));
+    routeSet = null; routeCams = []; lastRoute = null;
+    $('routeResult').hidden = true; rMsg('');
+    dots.redraw();
+  }
+  $('rClear').onclick = clearRoute;
+  const mi = (m) => m / 1609.344;
+  const dur = (s) => { const h = Math.floor(s / 3600), m = Math.round((s % 3600) / 60); return h ? `${h}h ${m}m` : `${m}m`; };
+  let lastRoute = null;
+  $('routeForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    $('rGo').disabled = true;
+    try {
+      rMsg('<span class="spin"></span>Finding places…');
+      const [a, b] = await Promise.all([geocode($('rFrom').value), geocode($('rTo').value)]);
+      rMsg('<span class="spin"></span>Building truck route and checking cameras…');
+      const d = await api(`/api/route?from=${a.lat},${a.lon}&to=${b.lat},${b.lon}&buffer=${$('rBuffer').value}`);
+      routeLayers.splice(0).forEach(l => map.removeLayer(l));
+      const line = L.polyline(d.line, { pane: 'routePane', color: '#38bdf8', weight: 5, opacity: 0.85 }).addTo(map);
+      const casing = L.polyline(d.line, { pane: 'routePane', color: '#0b1020', weight: 9, opacity: 0.6 });
+      casing.addTo(map); line.bringToFront && line.bringToFront();
+      const A = L.circleMarker(d.line[0], { pane: 'routePane', radius: 8, color: '#fff', weight: 3, fillColor: '#34d399', fillOpacity: 1 }).addTo(map).bindPopup('From: ' + esc(a.name));
+      const B = L.circleMarker(d.line[d.line.length - 1], { pane: 'routePane', radius: 8, color: '#fff', weight: 3, fillColor: '#f87171', fillOpacity: 1 }).addTo(map).bindPopup('To: ' + esc(b.name));
+      routeLayers.push(casing, line, A, B);
+      addCameras(d.cameras);
+      routeCams = d.cameras.map(c => cams.get(c.id) ? Object.assign(cams.get(c.id), { along_m: c.along_m, offset_m: c.offset_m }) : c);
+      routeSet = new Set(routeCams.map(c => c.id));
+      lastRoute = { a, b, d };
+      map.fitBounds(line.getBounds(), { paddingTopLeft: [Math.min(400, window.innerWidth * 0.4), 30], paddingBottomRight: [70, 30] });
+      dots.redraw();
+      // summary
+      $('rDist').textContent = mi(d.distance_m).toFixed(mi(d.distance_m) < 100 ? 1 : 0);
+      $('rTime').textContent = dur(d.duration_s);
+      $('rCams').textContent = fmtN(d.cameras.length);
+      $('rKinds').innerHTML = KIND_LIST.filter(k => d.counts[k]).map(k => `<span><i style="background:${COLORS[k]}"></i>${KINDS[k]}: <b>${fmtN(d.counts[k])}</b></span>`).join('');
+      $('rList').innerHTML = d.cameras.length ? routeCams.map((c, i) => `
+        <div class="ritem" data-i="${i}"><div class="mi">mi ${mi(c.along_m).toFixed(1)}</div><i style="background:${COLORS[c.kind]}"></i>
+          <div class="d"><b>${esc(c.operator || c.manufacturer || KINDS[c.kind])}</b><span>${KINDS[c.kind]} · ${c.offset_m} m from road</span></div></div>`).join('')
+        : `<div class="rempty">No mapped cameras within ${d.buffer} m of this route.</div>`;
+      $('rList').querySelectorAll('.ritem').forEach(el => el.onclick = () => { const c = routeCams[+el.dataset.i]; map.setView([c.lat, c.lon], 16); setTimeout(() => openCamera(c), 250); });
+      $('rProvider').textContent = `Route by ${d.provider}${d.truck ? '' : ' — truck restrictions not applied'}.` + (d.databaseReady ? '' : ' Camera database is still loading; results may be incomplete.');
+      $('routeResult').hidden = false;
+      rMsg('');
+    } catch (err) {
+      rMsg('⚠️ ' + esc(err.message) + (err.details ? '<br><span style="font-size:11px">' + esc(err.details.join(' | ')) + '</span>' : ''), true);
+    } finally { $('rGo').disabled = false; }
+  });
+  $('rCsv').onclick = () => {
+    if (!lastRoute) return;
+    const q = v => { const s = String(v ?? ''); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+    const csv = ['mile,type,vendor,operator,direction,meters_from_road,lat,lon',
+      ...routeCams.map(c => [mi(c.along_m).toFixed(2), KINDS[c.kind], c.manufacturer, c.operator, c.direction, c.offset_m, c.lat, c.lon].map(q).join(','))].join('\n');
+    const el = document.createElement('a');
+    el.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+    el.download = 'route-cameras.csv'; el.click();
+    setTimeout(() => URL.revokeObjectURL(el.href), 1000);
   };
 
   // ---------- account ----------

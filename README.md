@@ -40,6 +40,16 @@ Server OpenStreetMap'dagi ALPR kameralarni **AQShning har bir shtati bo'yicha** 
 Turlari: `manufacturer/brand/operator` da "Flock" → Flock, "GenLogs" → GenLogs, qolgani → Other ALPR.
 GenLogs kameralari OSM'da kam belgilangan.
 
+## Route check (marshrut bo'yicha kameralar)
+Xarita panelidagi **Route check**: From/To yoziladi (shahar, manzil, ZIP yoki `lat,lon`), server yuk mashinasi marshrutini quradi va yo'ldan tanlangan masofadagi (50–500 m) kameralarni mil bo'yicha tartiblab qaytaradi. CSV yuklab olish mumkin.
+
+Marshrut xizmatlari (birinchi ishlagani olinadi):
+1. **OpenRouteService** `driving-hgv` — faqat `ORS_API_KEY` berilsa (bepul kalit, kunlik limit bor). Manzili o'zgargan bo'lsa: `ORS_URL`.
+2. **Valhalla** (FOSSGIS, kalitsiz, `truck` rejimi) — sekundiga 1 so'rovdan oshmaslik sharti bor, server buni o'zi ushlab turadi.
+3. **OSRM** (FOSSGIS, avtomobil rejimi) — zaxira; bunda yuk mashinasi cheklovlari hisobga olinmaydi.
+
+Ko'p foydalanuvchi uchun o'z Valhalla/ORS serveringiz yoki pullik tarif kerak bo'ladi.
+
 ## Render'ga qo'yish (bepul, sinov uchun)
 1. https://dashboard.render.com → **New → Blueprint** → `genlog-flock-map` repo'sini tanlang
 2. `ADMIN_EMAIL` va `ADMIN_PASSWORD` ni kiriting → **Apply**

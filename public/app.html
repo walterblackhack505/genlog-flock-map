@@ -6,7 +6,7 @@
 <title>Map — TruckSentry</title>
 <link rel="icon" href="/img/logo.svg">
 <link rel="stylesheet" crossorigin="anonymous" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
-<link rel="stylesheet" href="/css/style.css?v=13">
+<link rel="stylesheet" href="/css/style.css?v=14">
 </head>
 <body>
 <div class="shell">
@@ -33,20 +33,52 @@
       <div id="map"></div>
 
       <div class="ov panel">
-        <div class="eyebrow">Cameras mapped nationwide</div>
-        <div class="big" id="totalCount">—</div>
-        <div class="note" id="status">Loading…</div>
-        <form class="psearch" id="searchForm">
-          <input id="searchInput" placeholder="Search a city, ZIP or address" autocomplete="off">
-          <button type="submit" aria-label="Search">⌕</button>
-        </form>
-        <div class="search-results" id="searchResults"></div>
-        <div class="kinds">
-          <div class="kind-row" data-kind="flock"><i style="background:#6d8dff"></i><span>Flock Safety</span><b id="c-flock">0</b></div>
-          <div class="kind-row" data-kind="other"><i style="background:#d48cff"></i><span>Other ALPR</span><b id="c-other">0</b></div>
-          <div class="kind-row" data-kind="genlogs"><i style="background:#fbbf24"></i><span>GenLogs</span><b id="c-genlogs">0</b></div>
+        <div class="ptabs">
+          <button type="button" class="on" data-tab="overview">Overview</button>
+          <button type="button" data-tab="route">Route check</button>
         </div>
-        <div class="inview"><span>In view</span><b id="inView">0</b></div>
+
+        <div class="ptab" id="tab-overview">
+          <div class="eyebrow">Cameras mapped nationwide</div>
+          <div class="big" id="totalCount">—</div>
+          <div class="note" id="status">Loading…</div>
+          <form class="psearch" id="searchForm">
+            <input id="searchInput" placeholder="Search a city, ZIP or address" autocomplete="off">
+            <button type="submit" aria-label="Search">⌕</button>
+          </form>
+          <div class="search-results" id="searchResults"></div>
+          <div class="kinds">
+            <div class="kind-row" data-kind="flock"><i style="background:#6d8dff"></i><span>Flock Safety</span><b id="c-flock">0</b></div>
+            <div class="kind-row" data-kind="other"><i style="background:#d48cff"></i><span>Other ALPR</span><b id="c-other">0</b></div>
+            <div class="kind-row" data-kind="genlogs"><i style="background:#fbbf24"></i><span>GenLogs</span><b id="c-genlogs">0</b></div>
+          </div>
+          <div class="inview"><span>In view</span><b id="inView">0</b></div>
+        </div>
+
+        <div class="ptab" id="tab-route" hidden>
+          <form id="routeForm" autocomplete="off">
+            <div class="rfield"><span class="rdot a">A</span><input id="rFrom" placeholder="From: city, address or ZIP"><button type="button" id="rMe" title="Use my location">◎</button></div>
+            <div class="rfield"><span class="rdot b">B</span><input id="rTo" placeholder="To: city, address or ZIP"><button type="button" id="rSwap" title="Swap">⇅</button></div>
+            <div class="rrow">
+              <label>Distance from road
+                <select id="rBuffer"><option value="50">50 m</option><option value="150" selected>150 m</option><option value="300">300 m</option><option value="500">500 m</option></select>
+              </label>
+              <button class="btn sm" type="submit" id="rGo">Show route</button>
+            </div>
+          </form>
+          <div id="routeMsg" class="note" style="margin:10px 0 0"></div>
+          <div id="routeResult" hidden>
+            <div class="rsum">
+              <div><b id="rDist">–</b><span>miles</span></div>
+              <div><b id="rTime">–</b><span>drive time</span></div>
+              <div><b id="rCams">–</b><span>cameras</span></div>
+            </div>
+            <div class="rkinds" id="rKinds"></div>
+            <div class="rlist" id="rList"></div>
+            <div class="ractions"><button class="btn ghost sm" type="button" id="rCsv">Download CSV</button><button class="btn ghost sm" type="button" id="rClear">Clear route</button></div>
+            <div class="note" id="rProvider" style="margin:8px 0 0;font-size:11.5px"></div>
+          </div>
+        </div>
       </div>
 
       <div class="ov mapctl">
@@ -117,6 +149,7 @@
           <p><b>Loading cameras.</b> Cameras load for the area you are looking at. If you are zoomed out too far you will see “Zoom in to load cameras”. Zoom in to roughly a metro area or a stretch of interstate.</p>
           <p><b>Colors.</b> <span style="color:var(--flock)">Red</span> is Flock Safety, <span style="color:var(--genlogs)">orange</span> is GenLogs, <span style="color:var(--other)">purple</span> is any other license plate reader (Motorola/Vigilant, Axon, Rekor and others). The shaded cone shows the direction a camera faces when it is known.</p>
           <p><b>Where the data comes from.</b> Locations come from OpenStreetMap, where volunteers add cameras they have seen. Coverage is very good in some states and thin in others, and GenLogs roadside units are only shown where someone has mapped them. A place with no marker is not proof that there is no camera.</p>
+          <p><b>Route check.</b> Open the <b>Route check</b> tab on the map, type From and To (city, address, ZIP or coordinates) and choose how far from the road to look. You get the truck route, drive time and every mapped camera along it, ordered by mile. Click a camera in the list to jump to it, or download the list as CSV.</p>
           <p><b>Fixing or adding a camera.</b> Click “Open in OSM” on any camera to see or edit it on openstreetmap.org.</p>
         </div>
       </div>
@@ -125,6 +158,6 @@
 </div>
 
 <script crossorigin="anonymous" src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="/js/app.js?v=13"></script>
+<script src="/js/app.js?v=14"></script>
 </body>
 </html>

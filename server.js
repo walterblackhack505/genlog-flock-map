@@ -216,6 +216,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 // ---------- cameras (own database synced from OSM) ----------
 const { createCameraStore } = require('./lib/cameras');
 const cameraStore = createCameraStore(db);
+const routeLib = require('./lib/route');
 
 // ---------- routes ----------
 const PAGE_ROUTES = {
@@ -289,6 +290,20 @@ async function handleApi(req, res, url) {
     if (String(b.next || '').length < 8) throw httpError(400, 'New password must be at least 8 characters');
     q.setPassword.run(hashPassword(String(b.next)), user.id);
     return json(res, 200, { ok: true });
+  }
+
+  if (p === '/api/route' && m === 'GET') {
+    if (rateLimited('route:' + user.id, 15, 60 * 1000)) throw httpError(429, 'Too many route requests, wait a minute');
+    const pt = (v) => { const [la, lo] = String(v || '').split(',').map(Number); return (Number.isFinite(la) && Number.isFinite(lo) && Math.abs(la) <= 90 && Math.abs(lo) <= 180) ? { lat: la, lon: lo } : null; };
+    const a = pt(url.searchParams.get('from')), b = pt(url.searchParams.get('to'));
+    if (!a || !b) throw httpError(400, 'Choose both From and To');
+    const buffer = Math.min(1000, Math.max(20, Number(url.searchParams.get('buffer')) || 150));
+    const route = await routeLib.getRoute(a, b);
+    const cams = routeLib.camerasAlong(route.line, cameraStore.routeIndex(), buffer);
+    const counts = { flock: 0, genlogs: 0, other: 0 };
+    for (const c of cams) counts[c.kind] = (counts[c.kind] || 0) + 1;
+    return json(res, 200, { provider: route.provider, truck: route.truck, distance_m: Math.round(route.distance_m), duration_s: Math.round(route.duration_s),
+      buffer, line: routeLib.simplifyForClient(route.line), cameras: cams, counts, databaseReady: cameraStore.isReady() });
   }
 
   if (p === '/api/cameras/all' && m === 'GET') {
