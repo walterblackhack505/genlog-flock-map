@@ -4,8 +4,11 @@
   "description": "ALPR (Flock, GenLogs) camera map for trucking companies, with sign-up, login and admin panel",
   "main": "server.js",
   "private": true,
-  "engines": { "node": ">=22.5" },
+  "engines": {
+    "node": ">=22.5"
+  },
   "scripts": {
-    "start": "node --no-warnings server.js"
+    "start": "node --no-warnings server.js",
+    "reset-admin": "node --no-warnings scripts/reset-admin.js"
   }
 }

@@ -106,22 +106,27 @@ const sha256 = s => crypto.createHash('sha256').update(s).digest('hex');
 // ---------- seed admin ----------
 (function seedAdmin() {
   const email = (process.env.ADMIN_EMAIL || 'admin').trim().toLowerCase();
+  const envPw = (process.env.ADMIN_PASSWORD || '').trim();
+  const pwFile = path.join(path.dirname(DB_FILE), 'admin-password.txt');
   const existing = q.userByEmail.get(email);
   if (existing) {
-    // Keep the admin account in sync with ADMIN_PASSWORD on every start
-    if (process.env.ADMIN_PASSWORD) {
-      db.prepare(`UPDATE users SET password_hash = ?, role = 'admin', status = 'active' WHERE id = ?`)
-        .run(hashPassword(process.env.ADMIN_PASSWORD.trim()), existing.id);
-      console.log(`Admin account "${email}" synced with ADMIN_PASSWORD`);
+    if (envPw) {
+      // Keep the admin account in sync with ADMIN_PASSWORD on every start
+      db.prepare(`UPDATE users SET password_hash = ?, role = 'admin', status = 'active' WHERE id = ?`).run(hashPassword(envPw), existing.id);
+      console.log(`[admin] login "${email}" — password taken from ADMIN_PASSWORD`);
+    } else {
+      console.log(`[admin] login "${email}" — password unchanged (ADMIN_PASSWORD not set). Forgot it? Run: npm run reset-admin -- NEWPASSWORD`);
     }
     return;
   }
-  const generated = !process.env.ADMIN_PASSWORD;
-  const pw = (process.env.ADMIN_PASSWORD || '').trim() || crypto.randomBytes(9).toString('base64url');
+  const pw = envPw || crypto.randomBytes(9).toString('base64url');
   q.insertUser.run('Administrator', 'TruckSentry', null, null, email, null, hashPassword(pw), 'admin');
   console.log('\n=== Admin account created ===');
-  console.log('  email:    ' + email);
-  if (generated) console.log('  password: ' + pw + '   (save it now; set ADMIN_PASSWORD in .env to choose your own)');
+  console.log('  login:    ' + email);
+  if (!envPw) {
+    console.log('  password: ' + pw + '   (also saved to ' + pwFile + '; set ADMIN_PASSWORD to choose your own)');
+    try { fs.writeFileSync(pwFile, `login: ${email}\npassword: ${pw}\n`, { mode: 0o600 }); } catch {}
+  } else console.log('  password: from ADMIN_PASSWORD');
   console.log('=============================\n');
 })();
 
@@ -256,7 +261,10 @@ async function handleApi(req, res, url) {
     if (rateLimited('login:' + clientIp(req), 20, 15 * 60 * 1000) || rateLimited('login:' + email, 8, 15 * 60 * 1000))
       throw httpError(429, 'Too many attempts, wait 15 minutes');
     const user = q.userByEmail.get(email);
-    if (!user || !verifyPassword(String(b.password || ''), user.password_hash)) throw httpError(401, 'Wrong login or password');
+    if (!user || !verifyPassword(String(b.password || ''), user.password_hash)) {
+      console.warn(`[login] failed for "${email}": ${user ? 'wrong password' : 'no such account'}`);
+      throw httpError(401, 'Wrong login or password');
+    }
     if (user.status !== 'active') throw httpError(403, 'This account is blocked. Contact support.');
     return json(res, 200, { user: publicUser(user) }, { 'Set-Cookie': startSession(req, res, user) });
   }

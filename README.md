@@ -22,6 +22,12 @@ Brauzerda oching: http://localhost:3000
 
 Birinchi ishga tushganda `.env` dagi email/parol bilan admin akkaunt yaratiladi. `ADMIN_PASSWORD` yozilmasa, parol avtomatik yaratilib konsolga bir marta chiqariladi.
 
+### Admin paroli esdan chiqsa yoki "Wrong login or password" chiqaversa
+```bash
+npm run reset-admin -- yangiParol      # login: admin
+```
+Server ishlab turgan bo'lsa ham bo'ladi. Terminalda har muvaffaqiyatsiz urinish `[login] failed for "...": wrong password / no such account` deb yoziladi.
+
 Ma'lumotlar bazasi: `data/trucksentry.db` (SQLite, Node ichida o'rnatilgan). Shu faylni zaxiralab turing.
 
 ## Kameralar qayerdan keladi (o'z bazamiz)
